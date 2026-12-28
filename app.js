@@ -381,7 +381,7 @@ function fit(animate = true) {
   if (!pts.length) return map.easeTo({ center: city.center, zoom: city.zoom });
   const b = new maplibregl.LngLatBounds();
   pts.forEach(p => b.extend(p));
-  const cam = map.cameraForBounds(b, { padding: { top: 24, bottom: 24, left: 24, right: 56 }, maxZoom: 15 });
+  const cam = map.cameraForBounds(b, { padding: { top: 66, bottom: 24, left: 28, right: 60 }, maxZoom: 15 }); // clear of the metro switch and zoom buttons
   if (!cam) return;
   // the plain city view never zooms out so far that the neighbourhood names vanish
   if (!only && !favOnly) cam.zoom = Math.max(cam.zoom, 11.3);

@@ -73,7 +73,7 @@ h3{font-size:13px;margin:12px 0 0;color:var(--soft);font-weight:600}
 .actions .btn{color:var(--accent)}
 .note,.meta{font-size:12px;color:var(--soft);overflow-wrap:anywhere}
 .note{margin-top:6px}
-.note a{color:var(--soft);display:inline-block;padding:4px 0}
+.note a{color:var(--soft);display:inline-block;padding:12px 6px;margin:-12px -6px}
 .warnline,.meta.warn{font-size:12px;color:#a33a00;margin-top:6px}
 .empty{padding:20px 4px;color:var(--soft)}
 .tags{display:flex;gap:4px;flex-wrap:wrap;font-size:12px;margin-bottom:4px}
