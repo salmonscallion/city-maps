@@ -132,3 +132,14 @@ h3{font-size:13px;margin:12px 0 0;color:var(--soft);font-weight:600}
 button,.btn{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button:active,.btn:active{opacity:.6}
 @media (prefers-reduced-motion:reduce){#sheet{transition:none}}
+#find{flex:none;padding:0 8px 8px}
+#q{width:100%;min-height:44px;font:16px/1.4 -apple-system,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+#saveoff{width:100%;margin-top:10px;background:var(--accent);border-color:var(--accent);color:var(--bg);white-space:normal}
+.why{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}
+@media (min-width:800px), (orientation:landscape) and (min-width:560px){#find{padding-top:4px}}
+/* phone: one swipeable row of filters, so the map keeps the screen */
+@media (max-width:559px), (max-width:799px) and (orientation:portrait){
+  #chips{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent)}
+  #chips button{flex:0 0 auto;font-size:13px;padding:0 12px}
+  #sheet.reading #find{display:none}
+}

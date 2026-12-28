@@ -40,7 +40,7 @@ const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const DATA = 'city-data-v1';
 
 let cities, city, map, markers = new Map(), selected = null, metroFC = null, popup = null;
-let areaPage = null, essentials = false;
+let areaPage = null, essentials = false, topOnly = false, query = '', me = null;
 let favs = new Set(load('favs', [])), stays = load('stays', []), only = null, favOnly = false;
 let eaten = new Set(load('eaten', []));
 const blobs = {};
@@ -131,7 +131,7 @@ const phone = matchMedia('(max-width:799px) and (orientation:portrait), (max-wid
 const sheet = $('#sheet');
 let size = 'peek';
 /* peek shows every filter chip; the list opens above it */
-const peekPx = () => $('#grip').offsetHeight + $('#chips').offsetHeight;
+const peekPx = () => $('#grip').offsetHeight + $('#find').offsetHeight + $('#chips').offsetHeight;
 const sheetPx = s => s === 'peek' ? peekPx() : s === 'half' ? Math.max(innerHeight * 0.6, peekPx() + 170) : innerHeight - $('#top').offsetHeight - 8;
 const pad = () => phone.matches ? { top: $('#top').offsetHeight, bottom: Math.min(sheetPx(size), innerHeight * 0.6), left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 };
 function setSize(s) {
@@ -152,8 +152,20 @@ const faved = id => favs.has(city.id + '/' + id);
 /* An outline that stands for one of my places shares its id, so the star carries over. */
 const areaKey = f => f.properties.pick || 'a-' + f.properties.id;
 const outlined = () => new Set(cityAreas().map(f => f.properties.pick).filter(Boolean));
-const visible = () => city.places.filter(p => (!only || groupOf(p.cat) === only) && (!favOnly || faved(p.id)));
-const shownAreas = () => areaPage ? [areaPage] : (only && only !== 'areas') ? [] : cityAreas().filter(f => !favOnly || faved(areaKey(f)));
+const fold = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const matches = (...texts) => !query || fold(texts.join(' ')).includes(query);
+const narrowed = () => !!(only || favOnly || topOnly || query);
+const visible = () => city.places.filter(p => (!only || groupOf(p.cat) === only) && (!favOnly || faved(p.id)) && (!topOnly || p.top)
+  && matches(p.name, p.local, p.roman, p.why, GROUPS[groupOf(p.cat)][0]));
+/* Kilometres from me, when location is on and I am in this city. */
+function away(p) {
+  if (!me || !pinnable(p)) return null;
+  const km = Math.hypot((p.lng - me[0]) * Math.cos(me[1] * Math.PI / 180), p.lat - me[1]) * 111.32;
+  return km < 60 ? km : null;
+}
+const rank = p => p.top ? 0 : p.extra ? 2 : 1;
+const ordered = list => [...list].sort((a, b) => (away(a) ?? 1e9) - (away(b) ?? 1e9) || rank(a) - rank(b));
+const shownAreas = () => areaPage ? [areaPage] : (only && only !== 'areas') || topOnly ? [] : cityAreas().filter(f => (!favOnly || faved(areaKey(f))) && matches(f.properties.name, f.properties.local, f.properties.why));
 /* Is a place inside an area's outline, or within about 120 m of its edge? */
 function inArea(p, f) {
   const ring = f.geometry.coordinates[0], k = Math.cos(p.lat * Math.PI / 180);
@@ -249,7 +261,7 @@ const star = id => `<button class="star" data-act="star" aria-label="Save" aria-
 function cardHTML({ more = '', id, color, icon: ic, name, local, why, at, links: l, note, warn, top }) {
   return `<li class="card" data-id="${esc(id)}" style="--c:${color}">
     <div class="head"><span class="ic">${icon(ic)}</span><div class="who">${top ? `<span class="top">${icon('star')}Top pick</span>` : ''}<h2>${esc(name)}</h2>${same(name, local) ? '' : `<div class="local">${esc(local)}</div>`}</div>${star(id)}</div>
-    <p class="why">${esc(why)}</p>${metroLine(at)}
+    <p class="why">${esc(why)}</p>${away(at) === null ? '' : `<div class="metro">${away(at) < 1 ? Math.round(away(at) * 100) * 10 + ' m' : away(at).toFixed(1) + ' km'} from you</div>`}${metroLine(at)}
     <div class="actions">${links(l)}<button data-act="copy">Copy name</button></div>
     ${warn ? `<div class="warnline">${esc(warn)}</div>` : ''}
     <div class="note">${note}</div></li>`;
@@ -302,7 +314,7 @@ function render() {
   const items = visible(), hide = outlined();
   markers.forEach(m => m.remove());
   markers = new Map();
-  const plain = !only && !favOnly && !areaPage && !essentials; // anything narrower shows just that, apart from the bed pins
+  const plain = !narrowed() && !areaPage && !essentials; // anything narrower shows just that, apart from the bed pins
   for (const p of stayPoints()) if (pinnable(p)) {
     const el = document.createElement('div');
     el.className = 'house' + (p.approx ? ' approx' : '');
@@ -315,8 +327,8 @@ function render() {
   $('#stay').hidden = !plain;
   const list = only === 'areas'
     ? [...shownAreas().map(areaCard), ...items.filter(p => !hide.has(p.id)).map(placeCard)]
-    : items.map(placeCard);
-  $('#list').innerHTML = areaPage ? areaPageHTML(areaPage) : list.join('') || `<li class="empty">${favOnly ? 'Nothing saved here yet.' : 'Nothing in this category for this city.'}</li>`;
+    : ordered(items).map(placeCard);
+  $('#list').innerHTML = areaPage ? areaPageHTML(areaPage) : list.join('') || `<li class="empty">${query ? 'No match in this city.' : favOnly ? 'Nothing saved yet. Tap the star on any card to keep it here.' : 'Nothing in this category for this city.'}</li>`;
   sync();
   if (selected) select(selected);
   eatList();
@@ -402,13 +414,27 @@ $('#panel').addEventListener('click', async e => {
   } else select(id, 'list');
 });
 
+/* ---------- search ---------- */
+const clearSearch = () => { query = ''; $('#q').value = ''; };
+let typing;
+$('#q').addEventListener('input', e => {
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    query = fold(e.target.value.trim()); areaPage = null; essentials = false; selected = null; popup?.remove();
+    if (query && phone.matches && size === 'peek') setSize('half');
+    render(); fit(); $('#panel').scrollTop = 0;
+  }, 250);
+});
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+
 /* ---------- filter chips ---------- */
 function chips() {
   const hide = outlined();
   const count = g => city.places.filter(p => groupOf(p.cat) === g && !(g === 'areas' && hide.has(p.id))).length + (g === 'areas' ? cityAreas().length : 0);
   const chip = (c, on, ic, text, n, color) =>
     `<button data-c="${c}" aria-pressed="${on}" style="--c:${color}">${ic ? `<span class="ic">${icon(ic)}</span>` : ''}${text}${n === '' ? '' : `<span class="n">${n}</span>`}</button>`;
-  $('#chips').innerHTML = chip('all', !only, '', 'All', city.places.length, '#16181d')
+  $('#chips').innerHTML = chip('all', !only && !favOnly && !topOnly, '', 'All', city.places.length, '#16181d')
+    + chip('top', topOnly, 'star', 'Top picks', city.places.filter(p => p.top).length, '#c2410c')
     + Object.entries(GROUPS).map(([g, [text, icon, color]]) => chip(g, only === g, icon, text, count(g), color)).join('')
     + chip('saved', favOnly, 'star', 'Saved', [...favs].filter(k => k.startsWith(city.id + '/')).length, '#2f5bea');
 }
@@ -417,7 +443,8 @@ $('#chips').addEventListener('click', e => {
   if (!c) return;
   areaPage = null; essentials = false;
   if (c === 'saved') favOnly = !favOnly;
-  else if (c === 'all') { only = null; favOnly = false; }
+  else if (c === 'top') topOnly = !topOnly;
+  else if (c === 'all') { only = null; favOnly = false; topOnly = false; clearSearch(); }
   else only = only === c ? null : c;
   selected = null; popup?.remove();
   chips(); render(); fit();
@@ -432,8 +459,8 @@ function fit(animate = true) {
     return map.fitBounds([[w, s], [e, n]], { padding: { top: 60, bottom: 20, left: 24, right: 56 }, maxZoom: 16, duration: animate ? 500 : 0 });
   }
   let pts = pinPlaces().map(p => [p.lng, p.lat]);
-  if (only === 'areas' || (!only && !favOnly)) pts.push(...shownAreas().flatMap(f => [f.properties.bbox.slice(0, 2), f.properties.bbox.slice(2)]));
-  if (!only && !favOnly) {
+  if (only === 'areas' || !narrowed()) pts.push(...shownAreas().flatMap(f => [f.properties.bbox.slice(0, 2), f.properties.bbox.slice(2)]));
+  if (!narrowed()) {
     const near = ([ln, la]) => Math.hypot(ln - city.center[0], la - city.center[1]) < 0.09;
     pts = [...pinPlaces().filter(p => !p.extra).map(p => [p.lng, p.lat]), ...pts.slice(pinPlaces().length)].filter(near);
     pts.push(...stayPoints().filter(pinnable).map(p => [p.lng, p.lat]));
@@ -445,7 +472,7 @@ function fit(animate = true) {
   const cam = map.cameraForBounds(b, { padding: { top: 66, bottom: 24, left: 28, right: 60 }, maxZoom: 15 }); // clear of the metro switch and zoom buttons
   if (!cam) return;
   // the plain city view never zooms out so far that the neighbourhood names vanish
-  if (!only && !favOnly) cam.zoom = Math.max(cam.zoom, 11.3);
+  if (!narrowed()) cam.zoom = Math.max(cam.zoom, 11.3);
   map.easeTo({ ...cam, duration: animate ? 500 : 0 });
 }
 
@@ -647,6 +674,8 @@ $('#metro').onchange = e => {
 
 async function offlineStatus() {
   const hit = await cached(tileUrl(city.id));
+  $('#saveoff').hidden = !!hit;
+  $('#saveoff').textContent = `Save ${city.name} for offline use (${city.mb} MB)`;
   $('#download').textContent = hit ? `Update ${city.name} download` : `Download ${city.name} (${city.mb} MB)`;
   const missing = [];
   for (const c of cities) if (!(await cached(tileUrl(c.id)))) missing.push(c);
@@ -683,7 +712,7 @@ async function saveCity(c) {
     blobs[c.id] = await (await store.match(tileUrl(c.id))).blob();
 }
 async function download(list) {
-  const buttons = [$('#download'), $('#downloadall')];
+  const buttons = [$('#download'), $('#downloadall'), $('#saveoff')];
   buttons.forEach(b => { b.disabled = true; });
   let done = 0, name = '';
   try {
@@ -695,6 +724,12 @@ async function download(list) {
   buttons.forEach(b => { b.disabled = false; });
 }
 $('#download').onclick = () => download([city]);
+$('#saveoff').onclick = async () => {
+  const b = $('#saveoff');
+  b.textContent = `Saving ${city.name}… keep the app open`;
+  await download([city]);
+  if (!b.hidden) b.textContent = 'Download failed. Tap to try again';
+};
 $('#downloadall').onclick = async () => {
   const missing = [];
   for (const c of cities) if (!(await cached(tileUrl(c.id)))) missing.push(c);
@@ -709,7 +744,8 @@ async function showCity(id) {
   const mine = ++turn;
   city = cities.find(c => c.id === id) || cities[0];
   save('city', city.id);
-  selected = null; only = null; favOnly = false; areaPage = null; essentials = false;
+  selected = null; only = null; favOnly = false; topOnly = false; areaPage = null; essentials = false; clearSearch();
+  if (size !== 'peek') setSize('peek');
   for (const b of $('#tabs').children) b.setAttribute('aria-pressed', b.dataset.id === city.id);
   const hit = await cached(tileUrl(city.id));
   if (hit) blobs[city.id] = await hit.blob();
@@ -736,7 +772,13 @@ async function showCity(id) {
   });
   map.on('click', mapTap);
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-  map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
+  const locate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true });
+  locate.on('geolocate', p => {
+    const first = !me;
+    me = [p.coords.longitude, p.coords.latitude];
+    if (first && !areaPage && !essentials) render(); // nearest first from now on
+  });
+  map.addControl(locate, 'top-right');
   $('#panel').scrollTop = 0;
   chips(); layout(); render(); offlineStatus(); stayButtons();
   map.once('load', () => { sync(); fit(false); });
