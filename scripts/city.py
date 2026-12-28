@@ -19,6 +19,8 @@ STATE = ROOT / "raw" / "build-state.json"
 UA = "city-map-builder/1.0"
 DATE = "20261228"  # Protomaps daily build
 M = 111320
+MIRRORS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+           "https://overpass.kumi.systems/api/interpreter"]
 
 def overpass(query):
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -26,13 +28,13 @@ def overpass(query):
     if not path.exists():
         for attempt in range(4):
             r = subprocess.run(["curl", "-sf", "-m", "200", "-A", UA, "--data-urlencode", "data=" + query,
-                                "https://overpass-api.de/api/interpreter"], capture_output=True)
+                                MIRRORS[attempt % len(MIRRORS)]], capture_output=True)
             if r.returncode == 0 and b'"elements"' in r.stdout and b"runtime error" not in r.stdout:
                 path.write_bytes(r.stdout)
                 break
             time.sleep(10 * (attempt + 1))
         else:
-            raise SystemExit("Overpass did not answer")
+            raise SystemExit("Overpass did not answer: " + query[:200])
     return json.loads(path.read_text())["elements"]
 
 def metro(boxes):
@@ -304,7 +306,9 @@ def build(cid):
     found = elements({p["osm"] for p in city["places"] if p.get("osm") and p.get("lat") is None})
     near = {p["near"] for p in city["places"] if p.get("near") and p.get("lat") is None}
     if near:
-        q = "".join(f'nwr["name"~"^({"|".join(near)})"]({a},{b},{c},{d});' for b, a, d, c in boxes[:1])
+        pattern = "|".join(sorted(near))
+        q = "".join(f'way["highway"]["name"~"^({pattern})"]({a},{b},{c},{d});way["leisure"="park"]["name"~"^({pattern})"]({a},{b},{c},{d});'
+                    for b, a, d, c in boxes[:1])
         hits = overpass(f"[out:json][timeout:180];({q});out center tags;")
         for p in city["places"]:
             match = [e for e in hits if p.get("near") and e["tags"]["name"].startswith(p["near"])]
