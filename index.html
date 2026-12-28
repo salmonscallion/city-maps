@@ -17,7 +17,7 @@
 <body>
 <header>
   <nav id="tabs" aria-label="City"></nav>
-  <div id="chips" aria-label="Filters"></div>
+  <div id="filters"><select id="day" aria-label="Day"></select><div id="chips" aria-label="Categories"></div></div>
 </header>
 <main>
   <div id="mapwrap">
@@ -33,6 +33,7 @@
     </div>
     <p id="status" role="status"></p>
     <p id="hint" hidden>On iPhone, first tap Share, then <b>Add to Home Screen</b>. Download and import inside that app: it keeps its own storage, separate from Safari.</p>
+    <details id="eat" hidden><summary>Eat checklist</summary><ul id="eatlist"></ul></details>
     <ul id="list"></ul>
     <p id="credit">Map data © OpenStreetMap contributors. Basemap by Protomaps.</p>
   </section>

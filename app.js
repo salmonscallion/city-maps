@@ -1,7 +1,9 @@
 'use strict';
 const CATS = {
   food:['Food','#d9480f'], bars:['Bars','#7048e8'], nightlife:['Nightlife','#c2255c'], music:['Live music','#1971c2'],
-  vintage:['Vintage','#0c8599'], markets:['Markets','#e8a100'], culture:['Culture','#2f9e44'], sights:['Sights','#5c4033']
+  vintage:['Vintage','#0c8599'], shop:['Shops','#1098ad'], markets:['Markets','#e8a100'], museum:['Museums','#2b8a3e'],
+  culture:['Culture','#66a80f'], sights:['Sights','#5c4033'], neighborhood:['Neighborhoods','#868e96'],
+  daytrip:['Day trips','#a61e4d'], hotspring:['Hot spring','#0b7285']
 };
 const $ = s => document.querySelector(s);
 const abs = p => new URL(p, location.href).href;
@@ -11,14 +13,16 @@ const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const DATA = 'city-data-v1';
 
 let cities, city, map, markers = new Map(), selected = null, metroFC = null;
-let favs = new Set(load('favs', [])), stays = load('stays', []), off = new Set(), favOnly = false;
+let favs = new Set(load('favs', [])), stays = load('stays', []), off = new Set(), favOnly = false, day = '';
+let eaten = new Set(load('eaten', []));
 const blobs = {};
 
 /* ---------- offline tiles ---------- */
 const protocol = new pmtiles.Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
-const tileUrl = id => abs(`data/${id}.pmtiles`);
-const metroUrl = id => abs(`data/${id}-metro.json`);
+const ver = id => cities.find(c => c.id === id)?.v || 1;
+const tileUrl = id => abs(`data/${id}.pmtiles?v=${ver(id)}`);
+const metroUrl = id => abs(`data/${id}-metro.json?v=${ver(id)}`);
 async function cached(url) {
   if (!('caches' in window)) return null;
   return (await caches.open(DATA)).match(url);
@@ -79,7 +83,11 @@ function nearest(p) {
 
 /* ---------- list and pins ---------- */
 const cityStays = () => stays.filter(s => s.city === city.id).map((s, i) => ({ ...s, id: 'stay-' + i, cat: 'stay', local: s.localName || s.name }));
-const visible = () => city.places.filter(p => !off.has(p.cat) && (!favOnly || favs.has(city.id + '/' + p.id)));
+const visible = () => city.places.filter(p => !off.has(p.cat) && (!day || p.day === day) && (!favOnly || favs.has(city.id + '/' + p.id)));
+const cityDays = c => [...new Set([...c.places, ...(c.eat || [])].map(p => p.day).filter(Boolean))].sort();
+const today = c => new Intl.DateTimeFormat('en-CA', { timeZone: c.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const dayLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
+const pinnable = p => Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
 function select(id, from) {
   selected = id;
@@ -94,24 +102,27 @@ function render() {
   markers.forEach(m => m.remove());
   markers = new Map();
   for (const p of items) {
-    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
+    if (!pinnable(p)) continue;
     const el = document.createElement('div');
-    el.className = p.cat === 'stay' ? 'pin house' : 'pin';
+    el.className = p.cat === 'stay' ? 'pin house' : 'pin' + (p.area ? ' area' : '') + (p.maybe ? ' maybe' : '');
     if (p.cat === 'stay') el.textContent = '🏠';
     else el.style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
+    if (p.maybe) el.textContent = '?';
     el.title = p.name;
     el.addEventListener('click', e => { e.stopPropagation(); select(p.id, 'pin'); });
     markers.set(p.id, new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
   }
   $('#list').innerHTML = items.map(p => {
-    const stay = p.cat === 'stay', pinned = Number.isFinite(p.lat) && Number.isFinite(p.lng);
+    const stay = p.cat === 'stay', pinned = pinnable(p);
     const faved = favs.has(city.id + '/' + p.id), metro = pinned ? nearest(p) : '';
     return `<li data-id="${esc(p.id)}" style="--c:${stay ? '#1a1a1a' : CATS[p.cat]?.[1] || '#555'}">
       <div class="head"><div><h2>${stay ? '🏠 ' : ''}${esc(p.local)}</h2><div class="roman">${esc(p.roman)}</div><strong>${esc(p.name)}</strong></div>
       ${stay ? '' : `<button class="star" data-act="star" aria-label="Favorite" aria-pressed="${faved}">${faved ? '★' : '☆'}</button>`}</div>
-      ${p.check ? '<span class="check">check first</span>' : ''}
+      <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.area ? '<span>area</span>' : ''}
+      ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!stay && !pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}</div>
       <p class="li-p">${esc(p.why || p.notes)}</p>
       <div class="meta">${esc(p.address)}</div>
+      ${p.statusNote ? `<div class="meta warn">${esc(p.statusNote)}</div>` : ''}
       ${metro ? `<div class="meta">Ⓜ ${esc(metro)}</div>` : ''}
       ${p.hours ? `<div class="meta">Hours: ${esc(p.hours)}</div>` : ''}
       <div class="actions"><button data-act="driver">Show to driver</button><button data-act="copy">Copy</button>
@@ -119,7 +130,23 @@ function render() {
       ${/^https?:/.test(p.source || '') ? `<a href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</div></li>`;
   }).join('') || '<li style="--c:#999">Nothing matches these filters.</li>';
   if (selected && markers.has(selected)) select(selected);
+  eatList();
 }
+
+function eatList() {
+  const dishes = (city.eat || []).filter(d => !day || d.day === day);
+  $('#eat').hidden = !dishes.length;
+  $('#eatlist').innerHTML = dishes.map(d => {
+    const k = city.id + '/' + d.local;
+    return `<li><label><input type="checkbox" data-k="${esc(k)}" ${eaten.has(k) ? 'checked' : ''}> <b>${esc(d.local)}</b> <i>${esc(d.roman)}</i> · ${esc(d.name)} <small>${d.day ? dayLabel(d.day) : ''}</small></label></li>`;
+  }).join('');
+}
+$('#eat').addEventListener('change', e => {
+  const k = e.target.dataset.k;
+  if (!k) return;
+  e.target.checked ? eaten.add(k) : eaten.delete(k);
+  save('eaten', [...eaten]);
+});
 
 $('#list').addEventListener('click', async e => {
   const li = e.target.closest('li[data-id]');
@@ -134,7 +161,7 @@ $('#list').addEventListener('click', async e => {
     $('#dphrase').textContent = city.driverPhrase;
     $('#dname').textContent = p.local;
     $('#daddr').textContent = p.address || '';
-    $('#dmetro').textContent = Number.isFinite(p.lat) ? nearest(p) : '';
+    $('#dmetro').textContent = pinnable(p) ? nearest(p) : '';
     $('#driver').hidden = false;
   } else if (act === 'copy') {
     const btn = e.target;
@@ -146,6 +173,8 @@ $('#driverclose').onclick = () => { $('#driver').hidden = true; };
 
 function chips() {
   const present = [...new Set(city.places.map(p => p.cat))];
+  $('#day').innerHTML = '<option value="">All days</option>' + cityDays(city).map(d =>
+    `<option value="${d}"${d === day ? ' selected' : ''}>${dayLabel(d)}${d === today(city) ? ' (today)' : ''}</option>`).join('');
   $('#chips').innerHTML = `<button data-c="fav" aria-pressed="${favOnly}">★ Favorites only</button>` +
     present.map(c => `<button data-c="${c}" aria-pressed="${!off.has(c)}"><span class="dot" style="background:${CATS[c]?.[1]}"></span>${CATS[c]?.[0] || c}</button>`).join('');
 }
@@ -155,6 +184,14 @@ $('#chips').addEventListener('click', e => {
   if (c === 'fav') favOnly = !favOnly; else off.has(c) ? off.delete(c) : off.add(c);
   chips(); render();
 });
+function fit() {
+  const pts = city.places.filter(p => pinnable(p) && (!day || p.day === day));
+  if (!day || !pts.length) return map.easeTo({ center: city.center, zoom: city.zoom });
+  const b = new maplibregl.LngLatBounds();
+  pts.forEach(p => b.extend([p.lng, p.lat]));
+  map.fitBounds(b, { padding: 45, maxZoom: 14.5 });
+}
+$('#day').onchange = e => { day = e.target.value; render(); fit(); };
 
 /* ---------- city ---------- */
 function mapStyle(id, basemap) {
@@ -213,6 +250,7 @@ $('#download').onclick = async () => {
     const m = await fetch(metroUrl(c.id), { cache: 'no-store' });
     if (!m.ok) throw new Error('metro download failed');
     const store = await caches.open(DATA);
+    for (const k of await store.keys()) if (k.url.includes(`/data/${c.id}`)) await store.delete(k);
     await store.put(metroUrl(c.id), m);
     await store.put(tileUrl(c.id), new Response(blob));
     blobs[c.id] = await (await store.match(tileUrl(c.id))).blob();
@@ -227,6 +265,7 @@ async function showCity(id) {
   city = cities.find(c => c.id === id) || cities[0];
   save('city', city.id);
   selected = null; off = new Set();
+  day = cityDays(city).includes(today(city)) ? today(city) : '';
   for (const b of $('#tabs').children) b.setAttribute('aria-pressed', b.dataset.id === city.id);
   const hit = await cached(tileUrl(city.id));
   if (hit) blobs[city.id] = await hit.blob();
@@ -246,6 +285,7 @@ async function showCity(id) {
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
   chips(); render(); offlineStatus(); stayButtons();
+  if (day) fit();
 }
 
 /* ---------- stays (kept only on this device) ---------- */
@@ -267,10 +307,17 @@ $('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays');
 
 /* ---------- start ---------- */
 (async () => {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+    if (had) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  }
   if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) $('#hint').hidden = false;
   cities = (await (await fetch('places.json')).json()).cities;
   $('#tabs').innerHTML = cities.map(c => `<button data-id="${c.id}">${esc(c.name)} ${esc(c.local)}</button>`).join('');
   $('#tabs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) showCity(id); };
-  await showCity(load('city', cities[0].id));
+  // open the city I am in today, else the last one used
+  const here = cities.filter(c => cityDays(c).includes(today(c))).map(c => c.id);
+  const last = load('city', cities[0].id);
+  await showCity(here.length && !here.includes(last) ? here[0] : last);
 })();

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Build offline data for one city: data/<id>.pmtiles and data/<id>-metro.json.
 
-Usage: python3 tools/build_city.py <id> W,S,E,N [--date YYYYMMDD] [--metro-only]
+Usage: python3 tools/build_city.py <id> W,S,E,N [W,S,E,N ...] [--date YYYYMMDD] [--metro-only]
+Extra boxes are for outlying sights (map tiles only get bigger where needed).
 Needs: pmtiles (brew install pmtiles) and curl.
 """
-import argparse, collections, datetime, json, pathlib, subprocess
+import argparse, collections, datetime, json, pathlib, subprocess, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 UA = "city-map-builder/1.0"
@@ -14,10 +15,12 @@ def overpass(query):
                                    "https://overpass-api.de/api/interpreter"])
     return json.loads(out)["elements"]
 
-def metro(bbox):
-    w, s, e, n = bbox
+def metro(boxes):
+    sel = "".join(f'rel["type"="route"]["route"~"^(subway|light_rail|monorail)$"]({s},{w},{n},{e});'
+                  f'rel["type"="route"]["route"="train"]["service"="commuter"]["network"="수도권 전철"]({s},{w},{n},{e});'
+                  for w, s, e, n in boxes)
     els = overpass(f"""[out:json][timeout:180];
-rel["type"="route"]["route"~"^(subway|light_rail)$"]({s},{w},{n},{e})->.routes;.routes out body;
+({sel})->.routes;.routes out body;
 way(r.routes);out geom;
 node(r.routes);out body;""")
     ways = {x["id"]: x for x in els if x["type"] == "way"}
@@ -60,15 +63,22 @@ node(r.routes);out body;""")
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("city")
-    ap.add_argument("bbox")
+    ap.add_argument("bbox", nargs="+")
     ap.add_argument("--date", default=(datetime.date.today() - datetime.timedelta(days=1)).strftime("%Y%m%d"))
     ap.add_argument("--metro-only", action="store_true")
     a = ap.parse_args()
+    boxes = [[float(v) for v in b.split(",")] for b in a.bbox]
     (ROOT / "data").mkdir(exist_ok=True)
     if not a.metro_only:
-        subprocess.run(["pmtiles", "extract", f"https://build.protomaps.com/{a.date}.pmtiles",
-                        str(ROOT / "data" / f"{a.city}.pmtiles"), f"--bbox={a.bbox}", "--maxzoom=15"], check=True)
-    fc = metro([float(v) for v in a.bbox.split(",")])
+        region = {"type": "MultiPolygon", "coordinates":
+                  [[[[w, s], [e, s], [e, n], [w, n], [w, s]]] for w, s, e, n in boxes]}
+        with tempfile.NamedTemporaryFile("w", suffix=".geojson") as f:
+            json.dump(region, f)
+            f.flush()
+            subprocess.run(["pmtiles", "extract", f"https://build.protomaps.com/{a.date}.pmtiles",
+                            str(ROOT / "data" / f"{a.city}.pmtiles"), f"--region={f.name}", "--maxzoom=15", "--quiet"],
+                           check=True)
+    fc = metro(boxes)
     path = ROOT / "data" / f"{a.city}-metro.json"
     path.write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")))
     pts = sum(f["geometry"]["type"] == "Point" for f in fc["features"])
