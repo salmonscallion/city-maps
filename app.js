@@ -234,11 +234,12 @@ function render() {
   const items = visible(), hide = outlined();
   markers.forEach(m => m.remove());
   markers = new Map();
-  const plain = !only && !favOnly; // a filter shows that category and nothing else
-  for (const p of plain ? stayPoints() : []) if (pinnable(p)) {
+  const plain = !only && !favOnly; // a filter shows that category and nothing else, apart from the bed pins
+  for (const p of stayPoints()) if (pinnable(p)) {
     const el = document.createElement('div');
     el.className = 'house' + (p.approx ? ' approx' : '');
-    el.textContent = p.id.endsWith('desk') ? '🔑' : '🏠';
+    el.innerHTML = p.id.endsWith('desk') ? '🔑' : '🛏️';
+    el.title = p.local;
     el.addEventListener('click', e => { e.stopPropagation(); select(p.id, 'map'); });
     markers.set(p.id, new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
   }
@@ -631,6 +632,14 @@ async function showCity(id) {
 
 /* ---------- stays (kept only on this device) ---------- */
 const stayButtons = () => { $('#clearstays').hidden = !stays.length; };
+/* On this computer only, read the private file straight from disk. It is never saved, cached or published. */
+async function localStays() {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
+  try {
+    const r = await fetch('private/stays.json', { cache: 'no-store' });
+    if (r.ok) stays = (await r.json()).stays;
+  } catch { /* no private file here */ }
+}
 $('#import').onclick = () => $('#file').click();
 $('#file').onchange = async e => {
   const f = e.target.files[0];
@@ -657,6 +666,7 @@ $('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays');
   }
   if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) $('#hint').hidden = false;
   cities = (await (await fetch('places.json')).json()).cities.filter(c => c.mb); // only cities that are built
+  await localStays();
   $('#tabs').innerHTML = cities.map(c => `<button data-id="${c.id}">${esc(c.name)}</button>`).join('');
   $('#tabs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) showCity(id); };
   // open the city I am in today, else the last one used

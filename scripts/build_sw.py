@@ -22,7 +22,8 @@ self.addEventListener('activate', e => e.waitUntil(
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   // city data is stored by the Download button; tiles use range requests
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/data/')) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/data/')
+      || url.pathname.includes('/private/')) return;
   e.respondWith(caches.open(SHELL).then(async c => {
     const hit = await c.match(e.request, {ignoreSearch: true});
     if (hit) return hit;
