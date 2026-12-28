@@ -182,7 +182,7 @@ function render() {
   };
   for (const p of items) {
     if (!pinnable(p) || areaOf(p.id)) continue;
-    pin(p, (p.area ? 'area' : '') + (p.maybe ? ' maybe' : ''), p.maybe ? '?' : '').style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
+    pin(p, (p.maybe ? 'maybe' : '') + (p.approx ? ' approx' : ''), p.maybe ? '?' : '').style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
   }
   for (const p of stayPoints()) if (pinnable(p)) pin(p, 'house' + (p.approx ? ' approx' : ''), p.id.endsWith('desk') ? '🔑' : '🏠');
   stayCard();
@@ -193,14 +193,14 @@ function render() {
       <div class="head"><div><h2>${esc(p.local)}</h2><div class="roman">${esc(p.roman)}</div><strong>${esc(p.name)}</strong></div>
       <button class="star" data-act="star" aria-label="Favorite" aria-pressed="${faved}">${faved ? '★' : '☆'}</button></div>
       <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.area ? `<span>area${areaOf(p.id)?.properties.approx ? ', outline approximate' : ''}</span>` : ''}
-      ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}</div>
+      ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}${p.approx ? '<span class="check">approx</span>' : ''}</div>
       <p class="li-p">${esc(p.why)}</p>
       <div class="meta">${esc(p.address)}</div>
       ${p.statusNote ? `<div class="meta warn">${esc(p.statusNote)}</div>` : ''}
       ${metro ? `<div class="meta">Ⓜ ${esc(metro)}</div>` : ''}
       ${p.hours ? `<div class="meta">Hours: ${esc(p.hours)}</div>` : ''}
       <div class="actions"><button data-act="copy">Copy</button>
-      ${pinned ? links(mapLinks(p)) : ''}
+      ${links(pinned && !p.approx ? mapLinks(p) : addressLinks(p))}
       ${/^https?:/.test(p.source || '') ? `<a class="btn" href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</div></li>`;
   }).join('') || '<li class="card" style="--c:#999">Nothing matches these filters.</li>';
   syncMap();
@@ -308,7 +308,7 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
 const areaOf = id => areasFC.features.find(f => f.properties.city === city.id && f.properties.id === id && !f.properties.label && !f.properties.zone);
 const areaData = () => ({ type: 'FeatureCollection', features: areasFC.features.filter(f => f.properties.city === city.id && !f.properties.zone) });
 const shownIds = () => ['literal', visible().map(p => p.id)];
-const areaFilter = kind => ['all', ['==', ['geometry-type'], kind], ['in', ['get', 'id'], shownIds()]];
+const areaFilter = kind => ['all', ['==', ['geometry-type'], kind], ['!', ['has', 'zone']], ['in', ['get', 'id'], shownIds()]];
 const AREA_LAYERS = { 'area-fill': 'Polygon', 'area-line': 'Polygon', 'area-street': 'LineString', 'area-name': 'Point' };
 /* Invisible boxes under the pins, so no label is drawn beneath one. */
 const pinData = () => ({ type: 'FeatureCollection', features: [...visible().filter(p => !areaOf(p.id)), ...stayPoints()].filter(pinnable)
@@ -324,11 +324,15 @@ function syncMap() {
    district (12.5 - 15): secondary streets, neighborhoods, stations
    walking (15 +): every street and path with names, buildings, stairs, exits, landmarks */
 const DISTRICT = 12.5, WALK = 15;
-const nameEn = ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], ['get', 'name']]];
 const twoLine = (local, en, has) => ['case', has,
   ['format', local, {}, '\n', {}, en, { 'font-scale': 0.82 }],
   ['format', local, {}]];
-const tileName = twoLine(['coalesce', ['get', 'name'], ['get', 'name:en']], ['get', 'name:en'], nameEn);
+let tileName;
+/* Hong Kong's "name" holds Chinese and English together, so it has its own local field. */
+function setTileName(field = 'name') {
+  const local = ['coalesce', ['get', field], ['get', 'name'], ['get', 'name:en']];
+  tileName = twoLine(local, ['get', 'name:en'], ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], local]]);
+}
 const ownName = key => twoLine(['get', key], ['get', 'en'], ['all', ['!=', ['get', 'en'], ''], ['!=', ['get', 'en'], ['get', key]]]);
 const label = (color, extra = {}) => ({ 'text-color': color, 'text-halo-color': '#fff', 'text-halo-width': 1.6, ...extra });
 
@@ -386,7 +390,7 @@ function poiLayers(id) {
   const groups = Object.entries(POI);
   const kinds = groups.flatMap(([, [list]]) => list);
   const picks = [city, ...cities].find(c => c.id === id).places.map(p => p.local);
-  const outlines = { type: 'FeatureCollection', features: areasFC.features.filter(f => f.properties.city === id && !f.properties.label && /Polygon/.test(f.geometry.type)) };
+  const outlines = { type: 'FeatureCollection', features: areasFC.features.filter(f => f.properties.city === id && /Polygon/.test(f.geometry.type)) };
   const inside = outlines.features.length ? ['within', outlines] : false;
   const layer = (name, minzoom, where, padding) => ({ id: name, type: 'symbol', source: 'protomaps', 'source-layer': 'pois', minzoom,
     filter: ['all', ['has', 'name'], ['in', ['get', 'kind'], ['literal', kinds]], ['!', ['in', ['get', 'name'], ['literal', picks]]], where],
@@ -401,11 +405,12 @@ function poiLayers(id) {
 }
 
 function mapStyle(id, basemap) {
+  setTileName(cities.find(c => c.id === id).tileName);
   const vis = { visibility: $('#metro').checked ? 'visible' : 'none' };
   const isLine = ['==', ['geometry-type'], 'LineString'];
   const NIGHT = '#c2185b', DAY = '#1d4ed8';
   const tone = ['case', ['get', 'night'], NIGHT, DAY];
-  const areaNames = areasFC.features.filter(f => f.properties.city === id).map(f => f.properties.local);
+  const areaNames = areasFC.features.filter(f => f.properties.city === id).map(f => f.properties.local).filter(Boolean); // street zones have none
   const roadName = (layerId, minzoom, filter, size, color) => ({ id: layerId, type: 'symbol', source: 'protomaps', 'source-layer': 'roads', minzoom,
     filter: ['all', ['has', 'name'], filter],
     layout: { 'symbol-placement': 'line', 'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'symbol-spacing': 300, 'text-padding': 4 },
@@ -571,7 +576,7 @@ $('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays');
     if (had) navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
   }
   if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) $('#hint').hidden = false;
-  cities = (await (await fetch('places.json')).json()).cities;
+  cities = (await (await fetch('places.json')).json()).cities.filter(c => c.mb); // only cities that are built
   $('#tabs').innerHTML = cities.map(c => `<button data-id="${c.id}">${esc(c.name)} ${esc(c.local)}</button>`).join('');
   $('#tabs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) showCity(id); };
   // open the city I am in today, else the last one used

@@ -17,30 +17,22 @@ Then open http://127.0.0.1:8765. Keep `-a 127.0.0.1`: without it, other devices 
 ## Add a place
 
 1. Add an entry to `places.json` with `id`, `cat`, `local`, `roman`, `name`, `day`, `address`, `why`, `source`, `status` (ok, check or closed) and, if it is on OpenStreetMap, `osm` (such as `way/123`). Optional: `hours`, `statusNote`, `maybe`, `area`.
-2. Find the OpenStreetMap id: `python3 scripts/geocode.py W,N,E,S "name"`.
-3. `python3 scripts/fill_coords.py` sets `lat` and `lng`. Without `osm` the place is listed with no pin.
+2. Find the OpenStreetMap id: `python3 scripts/city.py <city> --find "name"`.
+3. Rebuild the city (below), which sets `lat` and `lng`. Without `osm` the place is listed with no pin.
 
 ## Rebuild a city
 
-    python3 scripts/build_city.py seoul 126.86,37.48,127.09,37.61
+    python3 scripts/city.py beijing
 
-Needs `brew install pmtiles`. Extra boxes can follow for outlying sights. Then raise that city's `v` in `places.json`, so devices are asked to download it again.
+Map boxes and area outlines are in `scripts/cities.json`; the script header explains them. It needs `brew install pmtiles`, re-extracts tiles only when the boxes change, caches OpenStreetMap answers in `raw/cache/` (delete a file there to ask again) and raises the city's version when its data changes.
 
 The map style is `vendor/basemap-layers.json`, made by `scripts/make_style.mjs` (needs `npm install @protomaps/basemaps@5`).
 
-## Area outlines
-
-Add the area to `scripts/make_areas.py` (bounding streets, or an OpenStreetMap boundary), save the streets and bars for it to `raw/<city>-areas-osm.json` with Overpass, then run `python3 scripts/make_areas.py`. It writes `areas.json`.
-
 ## Publish
 
-    python3 scripts/build_sw.py
-    python3 scripts/check_private.py
-    git add -A
-    git commit -m "what changed"
-    git push
+    python3 scripts/publish.py "what changed"
 
-`build_sw.py` must run after any change to the site, or devices keep the old copy.
+It rebuilds the service worker, checks for private data, commits, pushes and checks every file on the live site.
 
 ## Stays
 
