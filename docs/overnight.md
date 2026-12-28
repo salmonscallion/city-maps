@@ -7,3 +7,4 @@ Local commits only. Nothing pushed or published.
 - 3. Icons: all emoji replaced with Lucide line icons stored inline (from the official lucide-static 1.96.0 package, ISC), solid pins, no gold rings; top picks are bigger pins with a star. Checked in Hong Kong.
 - 4. Widths: audited all seven cities and every filter at 375px and computer width (card counts, sideways scroll, overlapping controls, tap sizes); fixed pins hiding under the Metro switch and tiny source links. Cameras is empty in Chongqing and Xi'an (none found). A few far day trips sit outside the offline map.
 - 5a. Reliability and speed: new 'Download all cities' button with a saved count (all 7 downloaded in a test), shared files load once, and a quick double tap on city tabs no longer races.
+- 5b. Added 14 camera and vintage spots (Chongqing, Chengdu, Xi'an, Shanghai, Beijing), each with a source, pins approx, marked 'check': several sources are old or promotional.
