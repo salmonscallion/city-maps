@@ -3,7 +3,7 @@
 import hashlib, json, pathlib, urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-files = ["index.html", "app.js", "style.css", "places.json", "areas.json", "manifest.webmanifest"]
+files = ["index.html", "app.js", "style.css", "places.json", "areas.json", "essentials.json", "manifest.webmanifest"]
 for d in ("vendor", "fonts", "icons"):
     files += sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / d).rglob("*") if p.is_file())
 h = hashlib.sha256()

@@ -101,3 +101,16 @@ h3{font-size:13px;margin:12px 0 0;color:var(--soft);font-weight:600}
 .star[aria-pressed=true] .i{fill:currentColor}
 .house{color:#fff}
 .house.approx{color:var(--ink)}
+#tabs #info{color:var(--accent)}
+.card .explore{color:var(--accent);margin-top:8px;font-size:13px}
+.page{margin:12px 0}
+.page p{margin:6px 0}
+.page h2{margin-top:10px}
+.page .call{width:100%;justify-content:space-between;margin-top:6px}
+.page .note a{color:var(--accent)}
+.phrase{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}
+.phrase small{color:var(--soft)}
+.phrase b{font-size:20px;font-weight:500}
+.phrase i{font-style:normal;color:var(--soft);font-size:13px}
+.maplibregl-popup-content .explore{color:var(--accent);margin-top:8px}
+@media (max-width:559px){#sheet.reading #chips{display:none}#sheet.reading #panel{margin-top:14px}}

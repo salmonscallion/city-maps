@@ -40,6 +40,7 @@ const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const DATA = 'city-data-v1';
 
 let cities, city, map, markers = new Map(), selected = null, metroFC = null, popup = null;
+let areaPage = null, essentials = false;
 let favs = new Set(load('favs', [])), stays = load('stays', []), only = null, favOnly = false;
 let eaten = new Set(load('eaten', []));
 const blobs = {};
@@ -152,8 +153,21 @@ const faved = id => favs.has(city.id + '/' + id);
 const areaKey = f => f.properties.pick || 'a-' + f.properties.id;
 const outlined = () => new Set(cityAreas().map(f => f.properties.pick).filter(Boolean));
 const visible = () => city.places.filter(p => (!only || groupOf(p.cat) === only) && (!favOnly || faved(p.id)));
-const shownAreas = () => (only && only !== 'areas') ? [] : cityAreas().filter(f => !favOnly || faved(areaKey(f)));
-const pinPlaces = () => { const hide = outlined(); return visible().filter(p => pinnable(p) && !hide.has(p.id)); };
+const shownAreas = () => areaPage ? [areaPage] : (only && only !== 'areas') ? [] : cityAreas().filter(f => !favOnly || faved(areaKey(f)));
+/* Is a place inside an area's outline, or within about 120 m of its edge? */
+function inArea(p, f) {
+  const ring = f.geometry.coordinates[0], k = Math.cos(p.lat * Math.PI / 180);
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[j];
+    if ((ay > p.lat) !== (by > p.lat) && p.lng < (bx - ax) * (p.lat - ay) / (by - ay) + ax) inside = !inside;
+    const dx = (bx - ax) * k, dy = by - ay, t = Math.max(0, Math.min(1, ((p.lng - ax) * k * dx + (p.lat - ay) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot((p.lng - ax) * k - t * dx, p.lat - ay - t * dy) < 0.0011) return true;
+  }
+  return inside;
+}
+const spotsIn = f => city.places.filter(p => pinnable(p) && groupOf(p.cat) !== 'areas' && inArea(p, f));
+const pinPlaces = () => { if (areaPage) return spotsIn(areaPage); const hide = outlined(); return visible().filter(p => pinnable(p) && !hide.has(p.id)); };
 const point = (lng, lat, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lng, lat] } });
 const collection = features => ({ type: 'FeatureCollection', features });
 const pinData = () => collection(pinPlaces().map(p => point(p.lng, p.lat, { id: p.id, name: p.name, icon: groupOf(p.cat) + (p.top ? '-top' : ''), pick: p.top ? 2 : p.extra ? 0 : 1 })));
@@ -166,7 +180,8 @@ function areaPopup(f) {
   const q = f.properties;
   popup?.remove();
   popup = new maplibregl.Popup({ closeButton: false, maxWidth: '240px', offset: 6 }).setLngLat(q.centre)
-    .setHTML(`<b>${esc(q.name)}</b><span style="color:${KINDS[q.kind][1]}">${KINDS[q.kind][0]}</span><p>${esc(q.why)}</p>`).addTo(map);
+    .setHTML(`<b>${esc(q.name)}</b><span style="color:${KINDS[q.kind][1]}">${KINDS[q.kind][0]}</span><p>${esc(q.why)}</p><button class="explore">What’s here</button>`).addTo(map);
+  popup.getElement().querySelector('.explore').onclick = () => openArea(f);
 }
 /* from: 'map' scrolls the list to the card, 'list' flies the map to the place */
 function select(id, from) {
@@ -225,7 +240,7 @@ $('#grip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key ===
 const same = (x, y) => String(x).toLowerCase().replace(/\s/g, '') === String(y).toLowerCase().replace(/\s/g, '');
 const metroLine = p => { const m = pinnable(p) ? nearest(p) : ''; return m ? `<div class="metro">Ⓜ ${esc(m)}</div>` : ''; };
 const star = id => `<button class="star" data-act="star" aria-label="Save" aria-pressed="${faved(id)}">${icon('star')}</button>`;
-function cardHTML({ id, color, icon: ic, name, local, why, at, links: l, note, warn, top }) {
+function cardHTML({ more = '', id, color, icon: ic, name, local, why, at, links: l, note, warn, top }) {
   return `<li class="card" data-id="${esc(id)}" style="--c:${color}">
     <div class="head"><span class="ic">${icon(ic)}</span><div class="who">${top ? `<span class="top">${icon('star')}Top pick</span>` : ''}<h2>${esc(name)}</h2>${same(name, local) ? '' : `<div class="local">${esc(local)}</div>`}</div>${star(id)}</div>
     <p class="why">${esc(why)}</p>${metroLine(at)}
@@ -247,13 +262,41 @@ function placeCard(p) {
 function areaCard(f) {
   const q = f.properties, [lng, lat] = q.centre, at = { lat, lng, local: q.local };
   return cardHTML({ id: areaKey(f), color: KINDS[q.kind][1], icon: q.kind === 'night' ? 'moon' : 'sparkles', name: q.name, local: q.local, why: q.why, at,
-    links: addressLinks(at), note: `${KINDS[q.kind][0]} · rough outline` });
+    links: addressLinks(at), note: `${KINDS[q.kind][0]} · rough outline`, more: `<button class="explore" data-act="page">What’s here (${spotsIn(f).length})</button>` });
 }
+/* One neighbourhood: what it is like and the mapped spots inside it. */
+function areaPageHTML(f) {
+  const q = f.properties, spots = spotsIn(f), [lng, lat] = q.centre;
+  const groups = Object.entries(GROUPS).map(([g, [text]]) => [text, spots.filter(p => groupOf(p.cat) === g)]).filter(([, l]) => l.length);
+  return `<li class="page"><button data-act="back">Back to all areas</button>
+    <h2>${esc(q.name)}</h2><div class="local">${esc(q.local)} · ${KINDS[q.kind][0]}</div><p>${esc(q.about || q.why)}</p>
+    <div class="actions">${links(addressLinks({ lat, lng, local: q.local }))}</div></li>`
+    + (groups.map(([text, l]) => `<li><h3>${text}</h3></li>` + l.map(placeCard).join('')).join('') || '<li class="empty">No mapped spots inside this area yet.</li>');
+}
+function openArea(f) {
+  areaPage = f; essentials = false; selected = null; popup?.remove();
+  chips(); render(); setSize('half'); fit(); $('#panel').scrollTop = 0;
+}
+/* Metro, payment, emergency numbers and phrases for the city. */
+function essentialsHTML(e) {
+  const src = u => u ? `<a href="${esc(u)}">official source</a>` : 'general advice, not checked against an official page';
+  const list = (title, l, u) => `<li class="page"><h3>${title}</h3>${l.map(t => `<p>${esc(t)}</p>`).join('')}<div class="note">${src(u)}</div></li>`;
+  return `<li class="page"><button data-act="back">Back to the list</button><h2>${esc(city.name)} essentials</h2></li>
+    <li class="page"><h3>Emergency</h3>${e.emergency.map(([n, t]) => `<a class="btn call" href="tel:${t}"><span>${esc(n)}</span><b>${t}</b></a>`).join('')}<div class="note">${src(e.emergencySource)}</div></li>`
+    + list('Metro', e.metro, e.metroSource) + list('Paying', e.pay, e.paySource)
+    + `<li class="page"><h3>Phrases (${e.phraseNote})</h3>${e.phrases.map(([en, local, roman]) => `<div class="phrase"><small>${esc(en)}</small><b lang="${city.id === 'seoul' ? 'ko' : city.id === 'hongkong' ? 'zh-HK' : 'zh-CN'}">${esc(local)}</b><i>${esc(roman)}</i></div>`).join('')}</li>`;
+}
+async function showEssentials() {
+  const data = await getJson('essentials.json');
+  essentials = true; areaPage = null; selected = null; popup?.remove();
+  render(); setSize('full'); $('#sheet').classList.add('reading'); $('#list').innerHTML = essentialsHTML(data[city.id]); $('#panel').scrollTop = 0;
+}
+
 function render() {
   const items = visible(), hide = outlined();
   markers.forEach(m => m.remove());
   markers = new Map();
-  const plain = !only && !favOnly; // a filter shows that category and nothing else, apart from the bed pins
+  const plain = !only && !favOnly && !areaPage && !essentials; // anything narrower shows just that, apart from the bed pins
   for (const p of stayPoints()) if (pinnable(p)) {
     const el = document.createElement('div');
     el.className = 'house' + (p.approx ? ' approx' : '');
@@ -267,7 +310,7 @@ function render() {
   const list = only === 'areas'
     ? [...shownAreas().map(areaCard), ...items.filter(p => !hide.has(p.id)).map(placeCard)]
     : items.map(placeCard);
-  $('#list').innerHTML = list.join('') || `<li class="empty">${favOnly ? 'Nothing saved here yet.' : 'Nothing in this category for this city.'}</li>`;
+  $('#list').innerHTML = areaPage ? areaPageHTML(areaPage) : list.join('') || `<li class="empty">${favOnly ? 'Nothing saved here yet.' : 'Nothing in this category for this city.'}</li>`;
   sync();
   if (selected) select(selected);
   eatList();
@@ -280,7 +323,7 @@ function sync() {
 }
 function eatList() {
   const dishes = city.eat || [];
-  $('#eat').hidden = !dishes.length || !(only === null || only === 'food');
+  $('#eat').hidden = !dishes.length || !(only === null || only === 'food') || !!areaPage || essentials;
   $('#eatlist').innerHTML = dishes.map(d => {
     const k = city.id + '/' + d.local;
     return `<li><label><input type="checkbox" data-k="${esc(k)}" ${eaten.has(k) ? 'checked' : ''}> <span><b>${esc(d.name)}</b> <i>${esc(d.local)}</i>${d.day ? ` <small>${dayLabel(d.day)}</small>` : ''}</span></label></li>`;
@@ -330,13 +373,18 @@ function stayCard() {
 }
 
 $('#panel').addEventListener('click', async e => {
+  if (e.target.closest('[data-act=back]')) {
+    areaPage = null; essentials = false; render(); fit(); $('#panel').scrollTop = 0; return;
+  }
   const el = e.target.closest('[data-id]');
   if (!el || e.target.closest('a')) return;
   const id = el.dataset.id;
   const area = cityAreas().find(f => areaKey(f) === id);
   const p = [...stayPoints(), ...city.places].find(x => x.id === id) || (area && { local: area.properties.local });
   const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'star') {
+  if (act === 'page') {
+    openArea(area);
+  } else if (act === 'star') {
     const k = city.id + '/' + id;
     favs.has(k) ? favs.delete(k) : favs.add(k);
     save('favs', [...favs]); chips(); render();
@@ -361,6 +409,7 @@ function chips() {
 $('#chips').addEventListener('click', e => {
   const c = e.target.closest('button')?.dataset.c;
   if (!c) return;
+  areaPage = null; essentials = false;
   if (c === 'saved') favOnly = !favOnly;
   else if (c === 'all') { only = null; favOnly = false; }
   else only = only === c ? null : c;
@@ -370,6 +419,12 @@ $('#chips').addEventListener('click', e => {
 });
 /* Fit the map to what is shown; the plain city view frames my own picks near the centre. */
 function fit(animate = true) {
+  $('#sheet').classList.toggle('reading', !!areaPage || essentials);
+  if (areaPage) {
+    const [w, s, e, n] = areaPage.properties.bbox;
+    map.setPadding(pad());
+    return map.fitBounds([[w, s], [e, n]], { padding: { top: 60, bottom: 20, left: 24, right: 56 }, maxZoom: 16, duration: animate ? 500 : 0 });
+  }
   let pts = pinPlaces().map(p => [p.lng, p.lat]);
   if (only === 'areas' || (!only && !favOnly)) pts.push(...shownAreas().flatMap(f => [f.properties.bbox.slice(0, 2), f.properties.bbox.slice(2)]));
   if (!only && !favOnly) {
@@ -634,7 +689,7 @@ async function showCity(id) {
   const mine = ++turn;
   city = cities.find(c => c.id === id) || cities[0];
   save('city', city.id);
-  selected = null; only = null; favOnly = false;
+  selected = null; only = null; favOnly = false; areaPage = null; essentials = false;
   for (const b of $('#tabs').children) b.setAttribute('aria-pressed', b.dataset.id === city.id);
   const hit = await cached(tileUrl(city.id));
   if (hit) blobs[city.id] = await hit.blob();
@@ -704,8 +759,8 @@ $('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays');
   if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) $('#hint').hidden = false;
   cities = (await (await fetch('places.json')).json()).cities.filter(c => c.mb); // only cities that are built
   await localStays();
-  $('#tabs').innerHTML = cities.map(c => `<button data-id="${c.id}">${esc(c.name)}</button>`).join('');
-  $('#tabs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) showCity(id); };
+  $('#tabs').innerHTML = cities.map(c => `<button data-id="${c.id}">${esc(c.name)}</button>`).join('') + '<button id="info" aria-label="City essentials">Essentials</button>';
+  $('#tabs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) showCity(id); else if (e.target.closest('#info')) showEssentials(); };
   // open the city I am in today, else the last one used
   const here = cities.filter(c => cityDays(c).includes(today(c))).map(c => c.id);
   const last = load('city', cities[0].id);
