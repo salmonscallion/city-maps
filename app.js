@@ -573,13 +573,16 @@ $('#metro').onchange = e => {
 async function offlineStatus() {
   const hit = await cached(tileUrl(city.id));
   $('#download').textContent = hit ? `Update ${city.name} download` : `Download ${city.name} (${city.mb} MB)`;
-  $('#status').textContent = hit ? `✓ ${city.name} is saved for offline use.` : `${city.name} is not saved for offline use yet.`;
+  const missing = [];
+  for (const c of cities) if (!(await cached(tileUrl(c.id)))) missing.push(c);
+  $('#downloadall').hidden = !missing.length;
+  $('#downloadall').textContent = `Download all cities (${Math.round(missing.reduce((n, c) => n + c.mb, 0))} MB)`;
+  $('#status').textContent = (hit ? `✓ ${city.name} is saved for offline use.` : `${city.name} is not saved for offline use yet.`)
+    + ` ${cities.length - missing.length} of ${cities.length} cities saved.`;
 }
 
-$('#download').onclick = async () => {
-  const btn = $('#download'), c = city;
-  btn.disabled = true;
-  try {
+/* Save one city's map and metro lines on this device. */
+async function saveCity(c) {
     if (!('serviceWorker' in navigator)) throw new Error('this browser cannot work offline');
     await navigator.serviceWorker.ready;
     await navigator.storage?.persist?.();
@@ -590,7 +593,7 @@ $('#download').onclick = async () => {
       const { done, value } = await reader.read();
       if (done) break;
       parts.push(value); got += value.length;
-      $('#status').textContent = `Downloading map… ${(got / 1e6).toFixed(1)} of about ${c.mb} MB. Keep the app open.`;
+      $('#status').textContent = `Downloading ${c.name}… ${(got / 1e6).toFixed(1)} of about ${c.mb} MB. Keep the app open.`;
     }
     const blob = new Blob(parts);
     // a cut-off download must not be saved as complete
@@ -603,14 +606,32 @@ $('#download').onclick = async () => {
     await store.put(metroUrl(c.id), m);
     await store.put(tileUrl(c.id), new Response(blob));
     blobs[c.id] = await (await store.match(tileUrl(c.id))).blob();
+}
+async function download(list) {
+  const buttons = [$('#download'), $('#downloadall')];
+  buttons.forEach(b => { b.disabled = true; });
+  let done = 0, name = '';
+  try {
+    for (const c of list) { name = c.name; await saveCity(c); done++; }
     await offlineStatus();
   } catch (err) {
-    $('#status').textContent = `Download failed: ${err.message}. Try again on a good connection.`;
+    $('#status').textContent = `${name} failed: ${err.message}. ${done} of ${list.length} saved. Try again on a good connection.`;
   }
-  btn.disabled = false;
+  buttons.forEach(b => { b.disabled = false; });
+}
+$('#download').onclick = () => download([city]);
+$('#downloadall').onclick = async () => {
+  const missing = [];
+  for (const c of cities) if (!(await cached(tileUrl(c.id)))) missing.push(c);
+  if (missing.length) await download(missing);
+  else $('#status').textContent = 'All cities are already saved for offline use.';
 };
 
+const once = {};
+const getJson = url => once[url] ||= fetch(url).then(r => r.json()).catch(err => { delete once[url]; throw err; });
+let turn = 0; // a quick second tap on a city tab wins over the first
 async function showCity(id) {
+  const mine = ++turn;
   city = cities.find(c => c.id === id) || cities[0];
   save('city', city.id);
   selected = null; only = null; favOnly = false;
@@ -620,8 +641,9 @@ async function showCity(id) {
   addSource(city.id);
   try { metroFC = await ((await cached(metroUrl(city.id))) || await fetch(metroUrl(city.id))).json(); }
   catch { metroFC = null; }
-  const basemap = await (await fetch('vendor/basemap-layers.json')).json();
-  areas = (await (await fetch('areas.json')).json()).features;
+  const basemap = structuredClone(await getJson('vendor/basemap-layers.json'));
+  areas = (await getJson('areas.json')).features;
+  if (mine !== turn) return;
   popup?.remove(); popup = null;
   map?.remove();
   markers = new Map();
