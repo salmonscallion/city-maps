@@ -60,6 +60,31 @@ node(r.routes);out body;""")
                          "geometry": {"type": "Point", "coordinates": [round(lon, 5), round(lat, 5)]}})
     return {"type": "FeatureCollection", "features": lines + stations}
 
+def extras(boxes, stations):
+    """Station exit numbers, district names and missing English station names."""
+    boxes_q = "".join(f'node["railway"="subway_entrance"]["ref"]({s},{w},{n},{e});'
+                      f'node["railway"="station"]["name:en"]({s},{w},{n},{e});'
+                      f'rel["boundary"="administrative"]["admin_level"="6"]({s},{w},{n},{e});' for w, s, e, n in boxes)
+    els = overpass(f"[out:json][timeout:180];({boxes_q});out tags center;")
+    english = {x["tags"]["name"].removesuffix("역"): x["tags"]["name:en"] for x in els
+               if x["type"] == "node" and x.get("tags", {}).get("railway") == "station" and x["tags"].get("name")}
+    for f in stations:
+        p = f["properties"]
+        p["en"] = p["en"] or english.get(p["name"].removesuffix("역"), "")
+    out = []
+    for x in els:
+        t = x.get("tags", {})
+        at = x.get("center", x)
+        if t.get("railway") == "subway_entrance":
+            props = {"exit": t["ref"]}
+        elif x["type"] == "relation" and t.get("name"):
+            props = {"district": t["name"], "en": t.get("name:en", "")}
+        else:
+            continue
+        out.append({"type": "Feature", "properties": props,
+                    "geometry": {"type": "Point", "coordinates": [round(at["lon"], 5), round(at["lat"], 5)]}})
+    return out
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("city")
@@ -79,10 +104,11 @@ def main():
                             str(ROOT / "data" / f"{a.city}.pmtiles"), f"--region={f.name}", "--maxzoom=15", "--quiet"],
                            check=True)
     fc = metro(boxes)
+    fc["features"] += extras(boxes, [f for f in fc["features"] if f["geometry"]["type"] == "Point"])
     path = ROOT / "data" / f"{a.city}-metro.json"
     path.write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")))
-    pts = sum(f["geometry"]["type"] == "Point" for f in fc["features"])
-    print(f"{path.name}: {len(fc['features']) - pts} segments, {pts} stations")
+    pts = sum("name" in f["properties"] for f in fc["features"])
+    print(f"{path.name}: {len(fc['features'])} features, {pts} stations")
 
 if __name__ == "__main__":
     main()

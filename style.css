@@ -85,9 +85,3 @@ h3{font-size:15px;margin:4px 0 0}
 .pin.house{width:38px;height:38px;border-radius:10px;background:#1a1a1a;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:20px;z-index:2}
 .pin.house.approx{background:#fff;border:3px dashed #1a1a1a}
 .pin.sel{outline:4px solid #f0b400;outline-offset:2px;z-index:5}
-#driver{position:fixed;inset:0;background:#fff;color:#000;z-index:20;overflow:auto;text-align:center;
-  padding:calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 20px) 30px calc(env(safe-area-inset-left) + 20px)}
-#driver h1{font-size:44px;line-height:1.25;margin:20px 0}
-#daddr{font-size:30px;line-height:1.4}
-#dphrase{font-size:22px;margin-top:30px}
-#dmetro{font-size:18px;color:#555}

@@ -28,6 +28,10 @@ Needs `brew install pmtiles`. Extra boxes can follow for outlying sights. Then r
 
 The map style is `vendor/basemap-layers.json`, made by `scripts/make_style.mjs` (needs `npm install @protomaps/basemaps@5`).
 
+## Area outlines
+
+Add the area to `scripts/make_areas.py` (bounding streets, or an OpenStreetMap boundary), save the streets and bars for it to `raw/<city>-areas-osm.json` with Overpass, then run `python3 scripts/make_areas.py`. It writes `areas.json`.
+
 ## Publish
 
     python3 scripts/build_sw.py

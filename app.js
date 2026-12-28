@@ -72,7 +72,7 @@ function nearest(p) {
   if (!metroFC) return '';
   let best, bd = Infinity;
   for (const f of metroFC.features) {
-    if (f.geometry.type !== 'Point') continue;
+    if (f.geometry.type !== 'Point' || !f.properties.name) continue; // stations, not exits or districts
     const [ln, la] = f.geometry.coordinates;
     const d = Math.hypot((ln - p.lng) * Math.cos(p.lat * Math.PI / 180), la - p.lat) * 111320;
     if (d < bd) { bd = d; best = f.properties; }
@@ -121,15 +121,22 @@ function select(id, from) {
   selected = id;
   for (const [k, m] of markers) m.getElement().classList.toggle('sel', k === id);
   for (const el of document.querySelectorAll('#panel [data-id]')) el.classList.toggle('sel', el.dataset.id === id);
+  if (map.getLayer('area-sel')) map.setFilter('area-sel', ['==', ['get', 'id'], id]);
+  const area = areaOf(id);
   if (from === 'pin') {
     if (phone.matches && size === 'peek') setSize('half');
     setTimeout(() => card(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 220);
-    map.easeTo({ center: markers.get(id).getLngLat(), padding: pad() });
+    if (markers.has(id)) map.easeTo({ center: markers.get(id).getLngLat(), padding: pad() });
   }
   if (from === 'list') {
     const m = markers.get(id);
-    if (!m) return;
+    if (!m && !area) return;
     if (phone.matches && size === 'full') setSize('half');
+    if (area) {
+      map.setPadding(pad());
+      const [w, s, e, n] = area.bbox;
+      return map.fitBounds([[w, s], [e, n]], { padding: 30, maxZoom: 16 });
+    }
     map.easeTo({ center: m.getLngLat(), zoom: Math.max(map.getZoom(), 14), padding: pad() });
   }
 }
@@ -174,7 +181,7 @@ function render() {
     return el;
   };
   for (const p of items) {
-    if (!pinnable(p)) continue;
+    if (!pinnable(p) || areaOf(p.id)) continue;
     pin(p, (p.area ? 'area' : '') + (p.maybe ? ' maybe' : ''), p.maybe ? '?' : '').style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
   }
   for (const p of stayPoints()) if (pinnable(p)) pin(p, 'house' + (p.approx ? ' approx' : ''), p.id.endsWith('desk') ? '🔑' : '🏠');
@@ -185,18 +192,19 @@ function render() {
     return `<li class="card" data-id="${esc(p.id)}" style="--c:${CATS[p.cat]?.[1] || '#555'}">
       <div class="head"><div><h2>${esc(p.local)}</h2><div class="roman">${esc(p.roman)}</div><strong>${esc(p.name)}</strong></div>
       <button class="star" data-act="star" aria-label="Favorite" aria-pressed="${faved}">${faved ? '★' : '☆'}</button></div>
-      <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.area ? '<span>area</span>' : ''}
+      <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.area ? `<span>area${areaOf(p.id)?.properties.approx ? ', outline approximate' : ''}</span>` : ''}
       ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}</div>
       <p class="li-p">${esc(p.why)}</p>
       <div class="meta">${esc(p.address)}</div>
       ${p.statusNote ? `<div class="meta warn">${esc(p.statusNote)}</div>` : ''}
       ${metro ? `<div class="meta">Ⓜ ${esc(metro)}</div>` : ''}
       ${p.hours ? `<div class="meta">Hours: ${esc(p.hours)}</div>` : ''}
-      <div class="actions"><button data-act="driver">Show to driver</button><button data-act="copy">Copy</button>
+      <div class="actions"><button data-act="copy">Copy</button>
       ${pinned ? links(mapLinks(p)) : ''}
       ${/^https?:/.test(p.source || '') ? `<a class="btn" href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</div></li>`;
   }).join('') || '<li class="card" style="--c:#999">Nothing matches these filters.</li>';
-  if (selected && markers.has(selected)) select(selected);
+  syncMap();
+  if (selected) select(selected);
   eatList();
 }
 
@@ -231,7 +239,7 @@ function addressLinks(p) {
 
 function stayActions(p, phoneNumber) {
   const tel = String(phoneNumber || '').replace(/[^+\d]/g, '');
-  return `<div class="actions"><button data-act="driver">Show to driver</button><button data-act="copy">Copy address</button>
+  return `<div class="actions"><button data-act="copy">Copy address</button>
     ${tel ? `<a class="btn" href="tel:${esc(tel)}">Call</a>` : ''}${links(pinnable(p) && !p.approx ? mapLinks(p) : addressLinks(p))}</div>`;
 }
 const pinTag = p => !pinnable(p) ? '<span class="check">no pin</span>' : p.approx ? '<span class="check">pin approximate</span>' : '';
@@ -261,12 +269,6 @@ $('#panel').addEventListener('click', async e => {
     const k = city.id + '/' + p.id;
     favs.has(k) ? favs.delete(k) : favs.add(k);
     save('favs', [...favs]); render();
-  } else if (act === 'driver') {
-    $('#dphrase').textContent = city.driverPhrase;
-    $('#dname').textContent = p.local;
-    $('#daddr').textContent = p.address || '';
-    $('#dmetro').textContent = pinnable(p) && !p.approx ? nearest(p) : '';
-    $('#driver').hidden = false;
   } else if (act === 'copy') {
     const btn = e.target;
     const text = id.startsWith('stay-') ? p.address || '' : `${p.local}\n${p.address || ''}`;
@@ -274,7 +276,6 @@ $('#panel').addEventListener('click', async e => {
     catch { btn.textContent = 'Copy failed'; }
   } else select(id, 'list');
 });
-$('#driverclose').onclick = () => { $('#driver').hidden = true; };
 
 function chips() {
   const present = [...new Set(city.places.map(p => p.cat))];
@@ -301,30 +302,165 @@ function fit(animate = true) {
 $('#day').onchange = e => { day = e.target.value; render(); fit(); };
 
 /* ---------- city ---------- */
+/* ---------- areas: outlines in place of pins ---------- */
+let areasFC = { type: 'FeatureCollection', features: [] };
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const areaOf = id => areasFC.features.find(f => f.properties.city === city.id && f.properties.id === id && !f.properties.label && !f.properties.zone);
+const areaData = () => ({ type: 'FeatureCollection', features: areasFC.features.filter(f => f.properties.city === city.id && !f.properties.zone) });
+const shownIds = () => ['literal', visible().map(p => p.id)];
+const areaFilter = kind => ['all', ['==', ['geometry-type'], kind], ['in', ['get', 'id'], shownIds()]];
+const AREA_LAYERS = { 'area-fill': 'Polygon', 'area-line': 'Polygon', 'area-street': 'LineString', 'area-name': 'Point' };
+/* Invisible boxes under the pins, so no label is drawn beneath one. */
+const pinData = () => ({ type: 'FeatureCollection', features: [...visible().filter(p => !areaOf(p.id)), ...stayPoints()].filter(pinnable)
+  .map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })) });
+function syncMap() {
+  if (!map?.getLayer('area-fill')) return;
+  for (const [id, kind] of Object.entries(AREA_LAYERS)) map.setFilter(id, areaFilter(kind));
+  map.getSource('pins').setData(pinData());
+}
+
+/* ---------- map style: three levels of detail ----------
+   city (< 12.5): water, parks, major roads, metro lines, district names, pins
+   district (12.5 - 15): secondary streets, neighborhoods, stations
+   walking (15 +): every street and path with names, buildings, stairs, exits, landmarks */
+const DISTRICT = 12.5, WALK = 15;
+const nameEn = ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], ['get', 'name']]];
+const twoLine = (local, en, has) => ['case', has,
+  ['format', local, {}, '\n', {}, en, { 'font-scale': 0.82 }],
+  ['format', local, {}]];
+const tileName = twoLine(['coalesce', ['get', 'name'], ['get', 'name:en']], ['get', 'name:en'], nameEn);
+const ownName = key => twoLine(['get', key], ['get', 'en'], ['all', ['!=', ['get', 'en'], ''], ['!=', ['get', 'en'], ['get', key]]]);
+const label = (color, extra = {}) => ({ 'text-color': color, 'text-halo-color': '#fff', 'text-halo-width': 1.6, ...extra });
+
+function detail(basemap) {
+  const out = [];
+  for (const l of basemap) {
+    if (l.type === 'symbol') continue;
+    let z = null;
+    if (l['source-layer'] === 'buildings') z = WALK;
+    else if (l.id.startsWith('roads_')) {
+      if (/minor_service|other/.test(l.id)) z = WALK;
+      else if (/minor/.test(l.id)) z = 14;
+      else if (/link/.test(l.id)) z = 13;
+      else if (/major/.test(l.id)) z = DISTRICT;
+    }
+    if (l['source-layer'] === 'buildings') l.paint = { ...l.paint, 'fill-color': '#c9c2b6', 'fill-opacity': 0.75 };
+    if (l.id === 'roads_highway') l.paint = { ...l.paint, 'line-color': ['step', ['zoom'], '#a89d8a', DISTRICT, '#fff'] };
+    out.push(z ? { ...l, minzoom: Math.max(z, l.minzoom || 0) } : l);
+    if (l.id === 'roads_major') out.push({ id: 'roads_primary_far', type: 'line', source: l.source, 'source-layer': 'roads', maxzoom: DISTRICT,
+      filter: ['all', ['==', ['get', 'kind'], 'major_road'], ['in', ['get', 'kind_detail'], ['literal', ['trunk', 'primary']]]],
+      paint: { 'line-color': '#a89d8a', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.7, 12.5, 2] } });
+  }
+  out.push({ id: 'steps', type: 'line', source: 'protomaps', 'source-layer': 'roads', minzoom: WALK, filter: ['==', ['get', 'kind_detail'], 'steps'],
+    paint: { 'line-color': '#8a7a66', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 3, 18, 9], 'line-dasharray': [0.25, 0.25] } });
+  return out;
+}
+
+/* ---------- nearby places from OpenStreetMap (in the map tiles): context, not picks ---------- */
+const POI = { /* icon: [tile kinds, colour] ; earlier groups win a crowded spot */
+  sight: [['attraction', 'museum', 'gallery', 'monument', 'memorial', 'viewpoint', 'artwork', 'archaeological_site', 'place_of_worship', 'park', 'university', 'library', 'townhall', 'stadium'], '#5f8f66'],
+  music: [['music_venue', 'nightclub', 'theatre', 'arts_centre', 'cinema'], '#6e7fb0'],
+  bar: [['bar', 'pub', 'wine', 'winery'], '#8d6f9e'],
+  cafe: [['cafe', 'bakery', 'ice_cream', 'pastry', 'confectionery', 'tea'], '#9a7b5f'],
+  shop: [['books', 'music', 'musical_instrument', 'clothes', 'second_hand', 'charity', 'antiques', 'gift', 'art', 'craft', 'stationery', 'anime', 'toys', 'jewelry', 'shoes', 'department_store', 'mall', 'variety_store', 'marketplace'], '#5b8a94'],
+  food: [['restaurant', 'fast_food', 'food', 'food_court'], '#b07d62']
+};
+const POI_GLYPH = { /* drawn on a 16 x 16 grid */
+  sight: 'M8 3.5l1.3 2.9 3.2.3-2.4 2.1.7 3.1L8 10.3l-2.8 1.6.7-3.1-2.4-2.1 3.2-.3z',
+  music: 'M6 11.2a1.6 1.4 0 1 1-1-1.3V4.5l6.5-1v6.7a1.6 1.4 0 1 1-1-1.3V5.8L6 6.5z',
+  bar: 'M4 4.5h8L8.6 8.6v2.6h2v1H5.4v-1h2V8.6z',
+  cafe: 'M4 6h6.5v3.5a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 9.500zM11 6.8h.6a1.6 1.600 0 0 1 0 3.200H11V9h.6a.6.600 0 0 0 0-1.200H11z',
+  shop: 'M4.5 6.500h7l.6 6H3.9zM6 6.500V5.500a2 2 0 0 1 4 0v1H9V5.500a1 1 0 0 0-2 0v1z',
+  food: 'M5 3.500h.8v3h.6v-3h.8v3h.6v-3h.8v3.200c0 1-.6 1.500-1.300 1.700v4.100H5.900V8.400C5.200 8.200 4.600 7.700 4.600 6.700V3.500zM10.200 3.500c1 .5 1.600 1.800 1.600 3.500v2h-1v3.500H9.600v-9z'
+};
+function poiIcon(kind) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  g.scale(2, 2);
+  g.fillStyle = POI[kind][1]; g.beginPath(); g.arc(8, 8, 7.2, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.fill(new Path2D(POI_GLYPH[kind]));
+  return g.getImageData(0, 0, 32, 32);
+}
+function poiLayers(id) {
+  const groups = Object.entries(POI);
+  const kinds = groups.flatMap(([, [list]]) => list);
+  const picks = [city, ...cities].find(c => c.id === id).places.map(p => p.local);
+  const outlines = { type: 'FeatureCollection', features: areasFC.features.filter(f => f.properties.city === id && !f.properties.label && /Polygon/.test(f.geometry.type)) };
+  const inside = outlines.features.length ? ['within', outlines] : false;
+  const layer = (name, minzoom, where, padding) => ({ id: name, type: 'symbol', source: 'protomaps', 'source-layer': 'pois', minzoom,
+    filter: ['all', ['has', 'name'], ['in', ['get', 'kind'], ['literal', kinds]], ['!', ['in', ['get', 'name'], ['literal', picks]]], where],
+    layout: {
+      'icon-image': ['match', ['get', 'kind'], ...groups.flatMap(([k, [list]]) => [list, 'poi-' + k]), 'poi-sight'], 'icon-size': 0.9, 'icon-padding': padding,
+      'symbol-sort-key': ['match', ['get', 'kind'], ...groups.flatMap(([, [list]], i) => [list, i]), 9],
+      'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 8, 'text-padding': padding,
+      'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.9, 'text-justify': 'auto'
+    },
+    paint: label('#726c64', { 'text-halo-width': 1.2, 'icon-opacity': 0.75 }) });
+  return [layer('poi-out', 16, ['!', inside], 16), ...(inside ? [layer('poi-in', 15, inside, 3)] : [])];
+}
+
 function mapStyle(id, basemap) {
-  const empty = { type: 'FeatureCollection', features: [] };
   const vis = { visibility: $('#metro').checked ? 'visible' : 'none' };
-  const station = ['==', ['geometry-type'], 'Point'];
+  const isLine = ['==', ['geometry-type'], 'LineString'];
+  const NIGHT = '#c2185b', DAY = '#1d4ed8';
+  const tone = ['case', ['get', 'night'], NIGHT, DAY];
+  const areaNames = areasFC.features.filter(f => f.properties.city === id).map(f => f.properties.local);
+  const roadName = (layerId, minzoom, filter, size, color) => ({ id: layerId, type: 'symbol', source: 'protomaps', 'source-layer': 'roads', minzoom,
+    filter: ['all', ['has', 'name'], filter],
+    layout: { 'symbol-placement': 'line', 'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'symbol-spacing': 300, 'text-padding': 4 },
+    paint: label(color) });
+  const kindIn = (key, list) => ['in', ['get', key], ['literal', list]];
   return {
     version: 8,
     glyphs: abs('./') + 'fonts/{fontstack}/{range}.pbf',
-    sources: { protomaps: { type: 'vector', url: 'pmtiles://' + id }, metro: { type: 'geojson', data: metroFC || empty } },
-    layers: [...basemap,
-      { id: 'metro-line', type: 'line', source: 'metro', filter: ['==', ['geometry-type'], 'LineString'],
-        layout: { ...vis, 'line-cap': 'round', 'line-join': 'round' },
+    sources: {
+      protomaps: { type: 'vector', url: 'pmtiles://' + id }, metro: { type: 'geojson', data: metroFC || EMPTY },
+      areas: { type: 'geojson', data: areaData() }, pins: { type: 'geojson', data: pinData() }
+    },
+    layers: [...detail(basemap),
+      { id: 'area-fill', type: 'fill', source: 'areas', filter: areaFilter('Polygon'), paint: { 'fill-color': tone, 'fill-opacity': 0.1 } },
+      { id: 'area-line', type: 'line', source: 'areas', filter: areaFilter('Polygon'), layout: { 'line-join': 'round' },
+        paint: { 'line-color': tone, 'line-width': 6, 'line-blur': 4, 'line-opacity': 0.65 } },
+      { id: 'area-street', type: 'line', source: 'areas', filter: areaFilter('LineString'), layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': tone, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 17, 22], 'line-blur': 3, 'line-opacity': 0.4 } },
+      { id: 'area-sel', type: 'line', source: 'areas', filter: ['==', ['get', 'id'], selected || ''], layout: { 'line-join': 'round' },
+        paint: { 'line-color': '#f0b400', 'line-width': 4 } },
+      { id: 'metro-line', type: 'line', source: 'metro', filter: isLine, layout: { ...vis, 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.5, 15, 5] } },
-      { id: 'metro-station', type: 'circle', source: 'metro', filter: station, minzoom: 10.5, layout: vis,
+
+      ...poiLayers(id),
+      { id: 'water-name', type: 'symbol', source: 'protomaps', 'source-layer': 'water', filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'name']],
+        layout: { 'text-field': tileName, 'text-font': ['Noto Sans Italic'], 'text-size': 12 }, paint: label('#2b6c8f') },
+      roadName('name-alley', WALK, kindIn('kind', ['minor_road', 'path']), 11, '#6b6b6b'),
+      roadName('name-street', 13, kindIn('kind_detail', ['secondary', 'tertiary']), 11.5, '#555'),
+      roadName('name-major', 13, kindIn('kind_detail', ['trunk', 'primary', 'motorway']), 12, '#444'),
+      { id: 'exit-box', type: 'circle', source: 'metro', filter: ['has', 'exit'], minzoom: WALK, layout: vis,
+        paint: { 'circle-color': '#ffd43b', 'circle-radius': 8, 'circle-stroke-color': '#5c4a00', 'circle-stroke-width': 1 } },
+      { id: 'exit-number', type: 'symbol', source: 'metro', filter: ['has', 'exit'], minzoom: WALK,
+        layout: { ...vis, 'text-field': ['get', 'exit'], 'text-font': ['Noto Sans Medium'], 'text-size': 10, 'text-allow-overlap': true },
+        paint: { 'text-color': '#1a1a1a' } },
+      { id: 'metro-station', type: 'circle', source: 'metro', filter: ['has', 'name'], minzoom: DISTRICT, layout: vis,
         paint: { 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 2,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 15, 6] } },
-      { id: 'metro-name', type: 'symbol', source: 'metro', filter: station, minzoom: 12,
-        layout: { ...vis, 'text-field': ['format', ['get', 'name'], {}, '\n', {}, ['get', 'en'], { 'font-scale': 0.85 }],
-          'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.6] },
-        paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 2 } }
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12.5, 3, 15, 6] } },
+      { id: 'hood-name', type: 'symbol', source: 'protomaps', 'source-layer': 'places', minzoom: DISTRICT, maxzoom: 17,
+        filter: ['all', kindIn('kind', ['macrohood', 'neighbourhood']), ['!', kindIn('name', areaNames)]],
+        layout: { 'text-field': tileName, 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-padding': 8 }, paint: label('#7a6a58') },
+      { id: 'district-name', type: 'symbol', source: 'metro', filter: ['has', 'district'], maxzoom: DISTRICT,
+        layout: { 'text-field': ownName('district'), 'text-font': ['Noto Sans Medium'], 'text-size': 14, 'text-padding': 6 }, paint: label('#555') },
+      { id: 'metro-name', type: 'symbol', source: 'metro', filter: ['has', 'name'], minzoom: DISTRICT,
+        layout: { ...vis, 'text-field': ownName('name'), 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.8 },
+        paint: label(['get', 'color']) },
+      { id: 'area-name', type: 'symbol', source: 'areas', filter: areaFilter('Point'),
+        layout: { 'text-field': ownName('local'), 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 15, 16],
+          'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.4 },
+        paint: label(tone, { 'text-halo-width': 2 }) },
+      { id: 'pin-block', type: 'symbol', source: 'pins', layout: { 'icon-image': 'blank', 'icon-allow-overlap': true } }
     ]
   };
 }
 $('#metro').onchange = e => {
-  for (const id of ['metro-line', 'metro-station', 'metro-name'])
+  for (const id of ['metro-line', 'metro-station', 'metro-name', 'exit-box', 'exit-number'])
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', e.target.checked ? 'visible' : 'none');
 };
 
@@ -380,6 +516,7 @@ async function showCity(id) {
   try { metroFC = await ((await cached(metroUrl(city.id))) || await fetch(metroUrl(city.id))).json(); }
   catch { metroFC = null; }
   const basemap = await (await fetch('vendor/basemap-layers.json')).json();
+  areasFC = await (await fetch('areas.json')).json();
   map?.remove();
   markers = new Map();
   const [w, s, e, n] = city.bounds;
@@ -389,6 +526,16 @@ async function showCity(id) {
     localIdeographFontFamily: "'PingFang SC','Apple SD Gothic Neo',sans-serif", dragRotate: false
   });
   map.touchZoomRotate.disableRotation();
+  map.on('styleimagemissing', e => {
+    if (map.hasImage(e.id)) return;
+    if (e.id === 'blank') map.addImage('blank', { width: 34, height: 34, data: new Uint8Array(34 * 34 * 4) });
+    else if (e.id.startsWith('poi-')) map.addImage(e.id, poiIcon(e.id.slice(4)), { pixelRatio: 2 });
+  });
+  map.on('click', e => {
+    if (e.originalEvent.target.closest?.('.maplibregl-marker')) return;
+    const hit = map.queryRenderedFeatures(e.point, { layers: ['area-fill', 'area-street'] })[0];
+    if (hit) select(hit.properties.id, 'pin');
+  });
   map.setPadding(pad());
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
