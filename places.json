@@ -171,7 +171,7 @@
      "why": "Long-running Hongdae rock club.",
      "source": "https://nightflow.kr/clubs/5174448f-11e6-4660-9e18-f0a9663a1a87",
      "status": "check",
-     "statusNote": "No Dec 31 line-up found; see @hongdaeff"
+     "statusNote": "A 2026 listing marks it closed. No Dec 31 line-up found; see @hongdaeff"
     },
     {
      "id": "haneul",
@@ -443,11 +443,12 @@
      "address": "",
      "why": "Cold noodles inside Namdaemun Market.",
      "source": "https://www.siksinhot.com/toplists/best/051471_Euljiro",
-     "status": "ok",
+     "status": "check",
      "lat": 37.5592,
      "lng": 126.9772,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "One listing marks it closed. It moved in 2022; check before going."
     },
     {
      "id": "x26",
@@ -458,11 +459,12 @@
      "address": "",
      "why": "Haejangguk and potato stew.",
      "source": "https://www.siksinhot.com/toplists/best/051471_Euljiro",
-     "status": "ok",
+     "status": "check",
      "lat": 37.567365,
      "lng": 126.99086,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "The original Kaixuan Road venue was due to close for redevelopment. Check which site is open."
     },
     {
      "id": "x27",
@@ -1590,7 +1592,7 @@
      "source": "https://www.songkick.com/venues/2748533-dusk-dawn-club",
      "status": "check",
      "osm": "node/3737529425",
-     "statusNote": "Monday show not confirmed",
+     "statusNote": "Reported closed: a That's Mags report says DDC is closing. Check before going.",
      "lat": 39.930574,
      "lng": 116.404373
     },
@@ -1824,11 +1826,12 @@
      "address": "",
      "why": "Barbecue since 1686.",
      "source": "https://www.visitbeijing.com.cn/article/4QZZhFh4jVF",
-     "status": "ok",
+     "status": "check",
      "lat": 39.909633,
      "lng": 116.346948,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "One listing marks it closed. It moved in 2022; check before going."
     },
     {
      "id": "x26",
@@ -1839,11 +1842,12 @@
      "address": "",
      "why": "Barbecue by Houhai.",
      "source": "https://www.visitbeijing.com.cn/article/4QZZhFh4jVF",
-     "status": "ok",
+     "status": "check",
      "lat": 39.937678,
      "lng": 116.387637,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "The original Kaixuan Road venue was due to close for redevelopment. Check which site is open."
     },
     {
      "id": "x27",
@@ -2550,6 +2554,36 @@
      "lng": 116.4092,
      "approx": true,
      "extra": true
+    },
+    {
+     "id": "u_huda",
+     "cat": "food",
+     "local": "胡大饭馆",
+     "roman": "",
+     "name": "Huda Restaurant",
+     "address": "",
+     "why": "Spicy crayfish on Gui Street; long evening queues.",
+     "source": "https://www.beijingtourism.org/beijing-food-guide/",
+     "status": "check",
+     "lat": 39.941,
+     "lng": 116.4205,
+     "approx": true,
+     "extra": true
+    },
+    {
+     "id": "u_donglaishun",
+     "cat": "food",
+     "local": "东来顺（王府井）",
+     "roman": "",
+     "name": "Donglaishun (Wangfujing)",
+     "address": "",
+     "why": "Copper-pot mutton hotpot from an old Beijing brand.",
+     "source": "https://lotsotravel.com/blog/best-restaurants-beijing",
+     "status": "check",
+     "lat": 39.914,
+     "lng": 116.4105,
+     "approx": true,
+     "extra": true
     }
    ]
   },
@@ -3003,11 +3037,12 @@
      "address": "",
      "why": "Techno club.",
      "source": "https://www.smartshanghai.com/listings/nightlife/",
-     "status": "ok",
+     "status": "check",
      "lat": 31.209,
      "lng": 121.44,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "One listing marks it closed. It moved in 2022; check before going."
     },
     {
      "id": "x26",
@@ -3018,11 +3053,12 @@
      "address": "",
      "why": "Long-running indie venue.",
      "source": "https://english.shanghai.gov.cn/en-BarsandPubs/20240227/108a90fddb4a46c59a94360f2f9180c9.html",
-     "status": "ok",
+     "status": "check",
      "lat": 31.221098,
      "lng": 121.417522,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "The original Kaixuan Road venue was due to close for redevelopment. Check which site is open."
     },
     {
      "id": "x27",
@@ -3791,6 +3827,36 @@
      "lng": 121.456,
      "approx": true,
      "extra": true
+    },
+    {
+     "id": "u_oldjazz",
+     "cat": "music",
+     "local": "和平饭店爵士吧",
+     "roman": "",
+     "name": "Old Jazz Bar, Peace Hotel",
+     "address": "",
+     "why": "Veteran jazz band in an Art Deco room on the Bund.",
+     "source": "https://www.shanghaitourism.org/shanghai-jazz-bars-live-music/",
+     "status": "check",
+     "lat": 31.2392,
+     "lng": 121.4903,
+     "approx": true,
+     "extra": true
+    },
+    {
+     "id": "u_jalc",
+     "cat": "music",
+     "local": "林肯爵士乐上海中心",
+     "roman": "",
+     "name": "Jazz at Lincoln Center Shanghai",
+     "address": "",
+     "why": "Ticketed jazz club just off the Bund.",
+     "source": "https://www.shanghaitourism.org/shanghai-jazz-bars-live-music/",
+     "status": "check",
+     "lat": 31.239,
+     "lng": 121.488,
+     "approx": true,
+     "extra": true
     }
    ]
   },
@@ -4229,11 +4295,12 @@
      "address": "",
      "why": "Free live music in Wan Chai.",
      "source": "https://www.discoverhongkong.com/us/explore/nightlife/hong-kong-best-live-music-venues.html",
-     "status": "ok",
+     "status": "check",
      "lat": 22.278486,
      "lng": 114.171529,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "One listing marks it closed. It moved in 2022; check before going."
     },
     {
      "id": "x26",
@@ -4244,11 +4311,12 @@
      "address": "",
      "why": "Bar with live music at Eaton HK.",
      "source": "https://www.tatlerasia.com/dining/drinks/best-hong-kong-bars-with-good-music",
-     "status": "ok",
+     "status": "check",
      "lat": 22.307,
      "lng": 114.17,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "The original Kaixuan Road venue was due to close for redevelopment. Check which site is open."
     },
     {
      "id": "x27",
@@ -5533,11 +5601,12 @@
      "address": "",
      "why": "Show club.",
      "source": "https://www.trip.com/toplist/tripbest/chongqing-best-bars-100900005468/",
-     "status": "ok",
+     "status": "check",
      "lat": 29.575,
      "lng": 106.53,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "One listing marks it closed. It moved in 2022; check before going."
     },
     {
      "id": "x26",
@@ -5548,11 +5617,12 @@
      "address": "",
      "why": "Riverside bars and teahouses.",
      "source": "https://www.trip.com/toplist/tripbest/chongqing-best-bars-100900005468/",
-     "status": "ok",
+     "status": "check",
      "lat": 29.576543,
      "lng": 106.586652,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "The original Kaixuan Road venue was due to close for redevelopment. Check which site is open."
     },
     {
      "id": "x27",
@@ -6335,6 +6405,36 @@
      "lng": 106.4813,
      "approx": true,
      "extra": true
+    },
+    {
+     "id": "u_mao",
+     "cat": "music",
+     "local": "MAO Livehouse（龙湖新壹街）",
+     "roman": "",
+     "name": "MAO Livehouse Chongqing",
+     "address": "",
+     "why": "Mid-size room for touring rock and indie acts.",
+     "source": "https://chongqing.guide/en/guides/chongqing-nightclubs/",
+     "status": "check",
+     "lat": 29.5772,
+     "lng": 106.5325,
+     "approx": true,
+     "extra": true
+    },
+    {
+     "id": "u_musichouse",
+     "cat": "music",
+     "local": "Music House Live（南滨路）",
+     "roman": "",
+     "name": "Music House Live",
+     "address": "",
+     "why": "Riverside cafe by day, bar with music at night.",
+     "source": "https://chongqing.guide/en/guides/chongqing-nightclubs/",
+     "status": "check",
+     "lat": 29.559,
+     "lng": 106.5905,
+     "approx": true,
+     "extra": true
     }
    ]
   },
@@ -6778,11 +6878,12 @@
      "address": "",
      "why": "Restored lanes with teahouses and craft shops.",
      "source": "https://theculturetrip.com/asia/china/articles/the-best-bars-in-chengdu",
-     "status": "ok",
+     "status": "check",
      "lat": 30.670197,
      "lng": 104.053912,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "One listing marks it closed. It moved in 2022; check before going."
     },
     {
      "id": "x26",
@@ -6793,11 +6894,12 @@
      "address": "",
      "why": "Different live act nightly.",
      "source": "https://theculturetrip.com/asia/china/articles/the-best-bars-in-chengdu",
-     "status": "ok",
+     "status": "check",
      "lat": 30.632,
      "lng": 104.055,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "The original Kaixuan Road venue was due to close for redevelopment. Check which site is open."
     },
     {
      "id": "x27",
@@ -7593,6 +7695,36 @@
      "lng": 104.0697,
      "approx": true,
      "extra": true
+    },
+    {
+     "id": "u_jingbar",
+     "cat": "bars",
+     "local": "井酒吧",
+     "roman": "",
+     "name": "Jing Bar (Temple House)",
+     "address": "",
+     "why": "Hotel bar with a weekly jazz night.",
+     "source": "https://localchinatours.com/travel-guides/chengdu-bars/",
+     "status": "check",
+     "lat": 30.654,
+     "lng": 104.0835,
+     "approx": true,
+     "extra": true
+    },
+    {
+     "id": "u_beernest",
+     "cat": "bars",
+     "local": "The Beer Nest",
+     "roman": "",
+     "name": "The Beer Nest",
+     "address": "",
+     "why": "One of the city’s early craft beer bars.",
+     "source": "https://www.christravelblog.com/china-chengdu-craft-beer-bars-personal-hotspots/",
+     "status": "check",
+     "lat": 30.631,
+     "lng": 104.0655,
+     "approx": true,
+     "extra": true
     }
    ]
   },
@@ -8048,11 +8180,12 @@
      "address": "",
      "why": "Rock and metal.",
      "source": "https://theculturetrip.com/asia/china/articles/the-10-best-bars-in-xian",
-     "status": "ok",
+     "status": "check",
      "lat": 34.24,
      "lng": 108.95,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "One listing marks it closed. It moved in 2022; check before going."
     },
     {
      "id": "x26",
@@ -8063,11 +8196,12 @@
      "address": "",
      "why": "Music venue.",
      "source": "https://theculturetrip.com/asia/china/articles/the-10-best-bars-in-xian",
-     "status": "ok",
+     "status": "check",
      "lat": 34.235,
      "lng": 108.95,
      "approx": true,
-     "extra": true
+     "extra": true,
+     "statusNote": "The original Kaixuan Road venue was due to close for redevelopment. Check which site is open."
     },
     {
      "id": "x27",
