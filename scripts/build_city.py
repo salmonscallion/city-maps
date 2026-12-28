@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build offline data for one city: data/<id>.pmtiles and data/<id>-metro.json.
 
-Usage: python3 tools/build_city.py <id> W,S,E,N [W,S,E,N ...] [--date YYYYMMDD] [--metro-only]
+Usage: python3 scripts/build_city.py <id> W,S,E,N [W,S,E,N ...] [--date YYYYMMDD] [--metro-only]
 Extra boxes are for outlying sights (map tiles only get bigger where needed).
 Needs: pmtiles (brew install pmtiles) and curl.
 """
