@@ -1,5 +1,5 @@
 {"cities": [
-  {"id": "seoul", "name": "Seoul", "local": "서울", "tz": "Asia/Seoul", "center": [126.975, 37.552], "zoom": 11.4, "bounds": [126.86, 37.48, 127.09, 37.61], "maps": ["naver"], "driverPhrase": "기사님, 여기로 가 주세요", "mb": 20, "v": 1,
+  {"id": "seoul", "name": "Seoul", "local": "서울", "tz": "Asia/Seoul", "center": [126.975, 37.552], "zoom": 11.4, "bounds": [126.8, 37.42, 127.16, 37.68], "maps": ["naver"], "driverPhrase": "기사님, 여기로 가 주세요", "mb": 35, "v": 2,
    "eat": [
 
    ],

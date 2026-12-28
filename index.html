@@ -15,16 +15,21 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
+<header id="top">
   <nav id="tabs" aria-label="City"></nav>
-  <div id="filters"><select id="day" aria-label="Day"></select><div id="chips" aria-label="Categories"></div></div>
+  <select id="day" aria-label="Day"></select>
 </header>
-<main>
-  <div id="mapwrap">
-    <div id="map"></div>
-    <label id="metrotoggle"><input type="checkbox" id="metro" checked> Metro</label>
-  </div>
-  <section id="panel">
+<div id="mapwrap">
+  <div id="map"></div>
+  <label id="metrotoggle"><input type="checkbox" id="metro" checked> Metro</label>
+</div>
+<aside id="sheet" data-size="peek">
+  <button id="grip" aria-label="Resize list"><span></span></button>
+  <div id="panel">
+    <section id="stay" aria-label="Where I'm staying"></section>
+    <div id="chips" aria-label="Categories"></div>
+    <details id="eat" hidden><summary>Eat checklist</summary><ul id="eatlist"></ul></details>
+    <ul id="list"></ul>
     <div id="tools">
       <button id="download">Download city</button>
       <button id="import">Import my stays</button>
@@ -33,11 +38,9 @@
     </div>
     <p id="status" role="status"></p>
     <p id="hint" hidden>On iPhone, first tap Share, then <b>Add to Home Screen</b>. Download and import inside that app: it keeps its own storage, separate from Safari.</p>
-    <details id="eat" hidden><summary>Eat checklist</summary><ul id="eatlist"></ul></details>
-    <ul id="list"></ul>
     <p id="credit">Map data © OpenStreetMap contributors. Basemap by Protomaps.</p>
-  </section>
-</main>
+  </div>
+</aside>
 <div id="driver" hidden>
   <button id="driverclose">Close</button>
   <p id="dphrase"></p>

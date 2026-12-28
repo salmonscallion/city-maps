@@ -82,53 +82,120 @@ function nearest(p) {
 }
 
 /* ---------- list and pins ---------- */
-const cityStays = () => stays.filter(s => s.city === city.id).map((s, i) => ({ ...s, id: 'stay-' + i, cat: 'stay', local: s.localName || s.name }));
+/* Each stay, plus its check-in desk when that is somewhere else. */
+function cityStays() {
+  const out = [];
+  stays.filter(s => s.city === city.id).sort((a, b) => String(a.checkin).localeCompare(String(b.checkin))).forEach((s, i) => {
+    const stay = { ...s, id: 'stay-' + i, local: s.localName || s.name };
+    out.push(stay);
+    if (s.checkinPlace) stay.desk = { ...s.checkinPlace, id: 'stay-' + i + '-desk', local: s.checkinPlace.localName || s.checkinPlace.name };
+  });
+  return out;
+}
+const stayPoints = () => cityStays().flatMap(s => s.desk ? [s, s.desk] : [s]);
+const isTonight = s => { const d = today(city); return s.checkin <= d && d < s.checkout; };
+const shortDate = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '?';
 const visible = () => city.places.filter(p => !off.has(p.cat) && (!day || p.day === day) && (!favOnly || favs.has(city.id + '/' + p.id)));
 const cityDays = c => [...new Set([...c.places, ...(c.eat || [])].map(p => p.day).filter(Boolean))].sort();
 const today = c => new Intl.DateTimeFormat('en-CA', { timeZone: c.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const dayLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
 const pinnable = p => Number.isFinite(p.lat) && Number.isFinite(p.lng);
 
+const phone = matchMedia('(max-width:799px) and (orientation:portrait), (max-width:559px)');
+const sheet = $('#sheet');
+let size = 'peek';
+const sheetPx = s => s === 'peek' ? Math.min(190, innerHeight * 0.3) : s === 'half' ? innerHeight * 0.52 : innerHeight - $('#top').offsetHeight - 8;
+const pad = () => phone.matches ? { top: $('#top').offsetHeight, bottom: Math.min(sheetPx(size), innerHeight * 0.52), left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 };
+function setSize(s) {
+  size = s;
+  sheet.dataset.size = s;
+  sheet.style.setProperty('--sheet', sheetPx(s) + 'px');
+}
+function layout() {
+  document.body.style.setProperty('--top', $('#top').offsetHeight + 'px');
+  setSize(size);
+  if (map) { map.resize(); map.setPadding(pad()); }
+}
+const card = id => document.querySelector(`[data-id="${CSS.escape(id)}"]`);
 function select(id, from) {
   selected = id;
   for (const [k, m] of markers) m.getElement().classList.toggle('sel', k === id);
-  for (const li of document.querySelectorAll('#list li')) li.classList.toggle('sel', li.dataset.id === id);
-  if (from === 'pin') document.querySelector(`#list li[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  if (from === 'list') { const m = markers.get(id); if (m) map.easeTo({ center: m.getLngLat(), zoom: Math.max(map.getZoom(), 14) }); }
+  for (const el of document.querySelectorAll('#panel [data-id]')) el.classList.toggle('sel', el.dataset.id === id);
+  if (from === 'pin') {
+    if (phone.matches && size === 'peek') setSize('half');
+    setTimeout(() => card(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 220);
+    map.easeTo({ center: markers.get(id).getLngLat(), padding: pad() });
+  }
+  if (from === 'list') {
+    const m = markers.get(id);
+    if (!m) return;
+    if (phone.matches && size === 'full') setSize('half');
+    map.easeTo({ center: m.getLngLat(), zoom: Math.max(map.getZoom(), 14), padding: pad() });
+  }
 }
 
+let drag = null;
+$('#grip').addEventListener('pointerdown', e => {
+  drag = { y: e.clientY, h: sheet.offsetHeight, moved: false };
+  e.target.closest('#grip').setPointerCapture(e.pointerId);
+});
+$('#grip').addEventListener('pointermove', e => {
+  if (!drag) return;
+  const h = drag.h + drag.y - e.clientY;
+  if (Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
+  if (!drag.moved) return;
+  sheet.classList.add('dragging');
+  sheet.style.setProperty('--sheet', Math.max(sheetPx('peek'), Math.min(h, sheetPx('full'))) + 'px');
+});
+const endDrag = () => {
+  if (!drag) return;
+  const sizes = ['peek', 'half', 'full'], h = sheet.offsetHeight;
+  sheet.classList.remove('dragging');
+  if (drag.moved) setSize(sizes.reduce((a, b) => Math.abs(sheetPx(b) - h) < Math.abs(sheetPx(a) - h) ? b : a));
+  else setSize(sizes[(sizes.indexOf(size) + 1) % 3]);
+  drag = null;
+  map?.setPadding(pad());
+};
+$('#grip').addEventListener('pointerup', endDrag);
+$('#grip').addEventListener('pointercancel', endDrag);
+$('#grip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSize(size === 'peek' ? 'half' : size === 'half' ? 'full' : 'peek'); } });
+
 function render() {
-  const items = [...cityStays(), ...visible()];
+  const items = visible();
   markers.forEach(m => m.remove());
   markers = new Map();
-  for (const p of items) {
-    if (!pinnable(p)) continue;
+  const pin = (p, cls, text) => {
     const el = document.createElement('div');
-    el.className = p.cat === 'stay' ? 'pin house' : 'pin' + (p.area ? ' area' : '') + (p.maybe ? ' maybe' : '');
-    if (p.cat === 'stay') el.textContent = '🏠';
-    else el.style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
-    if (p.maybe) el.textContent = '?';
+    el.className = 'pin ' + cls;
+    el.textContent = text;
     el.title = p.name;
     el.addEventListener('click', e => { e.stopPropagation(); select(p.id, 'pin'); });
     markers.set(p.id, new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
+    return el;
+  };
+  for (const p of items) {
+    if (!pinnable(p)) continue;
+    pin(p, (p.area ? 'area' : '') + (p.maybe ? ' maybe' : ''), p.maybe ? '?' : '').style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
   }
+  for (const p of stayPoints()) if (pinnable(p)) pin(p, 'house' + (p.approx ? ' approx' : ''), p.id.endsWith('desk') ? '🔑' : '🏠');
+  stayCard();
   $('#list').innerHTML = items.map(p => {
-    const stay = p.cat === 'stay', pinned = pinnable(p);
+    const pinned = pinnable(p);
     const faved = favs.has(city.id + '/' + p.id), metro = pinned ? nearest(p) : '';
-    return `<li data-id="${esc(p.id)}" style="--c:${stay ? '#1a1a1a' : CATS[p.cat]?.[1] || '#555'}">
-      <div class="head"><div><h2>${stay ? '🏠 ' : ''}${esc(p.local)}</h2><div class="roman">${esc(p.roman)}</div><strong>${esc(p.name)}</strong></div>
-      ${stay ? '' : `<button class="star" data-act="star" aria-label="Favorite" aria-pressed="${faved}">${faved ? '★' : '☆'}</button>`}</div>
+    return `<li class="card" data-id="${esc(p.id)}" style="--c:${CATS[p.cat]?.[1] || '#555'}">
+      <div class="head"><div><h2>${esc(p.local)}</h2><div class="roman">${esc(p.roman)}</div><strong>${esc(p.name)}</strong></div>
+      <button class="star" data-act="star" aria-label="Favorite" aria-pressed="${faved}">${faved ? '★' : '☆'}</button></div>
       <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.area ? '<span>area</span>' : ''}
-      ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!stay && !pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}</div>
-      <p class="li-p">${esc(p.why || p.notes)}</p>
+      ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}</div>
+      <p class="li-p">${esc(p.why)}</p>
       <div class="meta">${esc(p.address)}</div>
       ${p.statusNote ? `<div class="meta warn">${esc(p.statusNote)}</div>` : ''}
       ${metro ? `<div class="meta">Ⓜ ${esc(metro)}</div>` : ''}
       ${p.hours ? `<div class="meta">Hours: ${esc(p.hours)}</div>` : ''}
       <div class="actions"><button data-act="driver">Show to driver</button><button data-act="copy">Copy</button>
-      ${pinned ? mapLinks(p).map(([n, u]) => `<a href="${esc(u)}">${n}</a>`).join('') : ''}
-      ${/^https?:/.test(p.source || '') ? `<a href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</div></li>`;
-  }).join('') || '<li style="--c:#999">Nothing matches these filters.</li>';
+      ${pinned ? links(mapLinks(p)) : ''}
+      ${/^https?:/.test(p.source || '') ? `<a class="btn" href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</div></li>`;
+  }).join('') || '<li class="card" style="--c:#999">Nothing matches these filters.</li>';
   if (selected && markers.has(selected)) select(selected);
   eatList();
 }
@@ -148,10 +215,47 @@ $('#eat').addEventListener('change', e => {
   save('eaten', [...eaten]);
 });
 
-$('#list').addEventListener('click', async e => {
-  const li = e.target.closest('li[data-id]');
-  if (!li || e.target.closest('a')) return;
-  const p = [...cityStays(), ...city.places].find(x => x.id === li.dataset.id);
+const links = list => list.map(([n, u]) => `<a class="btn" href="${esc(u)}">${n}</a>`).join('');
+
+/* Map apps search by address when a stay has no exact point. */
+function addressLinks(p) {
+  const q = encodeURIComponent(p.address || p.local);
+  const ios = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  return city.maps.map(kind => {
+    if (kind === 'amap') return ['Amap', `${ios ? 'iosamap' : 'androidamap'}://keywordNavi?sourceApplication=citymaps&keyword=${q}&style=2`];
+    if (kind === 'apple') return ['Apple Maps', `${ios ? 'maps://' : 'https://maps.apple.com/'}?q=${q}`];
+    if (kind === 'naver') return ['Naver Map', `nmap://search?query=${q}&appname=citymaps`];
+    return ['Google Maps', `https://www.google.com/maps/search/?api=1&query=${q}`];
+  });
+}
+
+function stayActions(p, phoneNumber) {
+  const tel = String(phoneNumber || '').replace(/[^+\d]/g, '');
+  return `<div class="actions"><button data-act="driver">Show to driver</button><button data-act="copy">Copy address</button>
+    ${tel ? `<a class="btn" href="tel:${esc(tel)}">Call</a>` : ''}${links(pinnable(p) && !p.approx ? mapLinks(p) : addressLinks(p))}</div>`;
+}
+const pinTag = p => !pinnable(p) ? '<span class="check">no pin</span>' : p.approx ? '<span class="check">pin approximate</span>' : '';
+
+function stayCard() {
+  const list = cityStays();
+  $('#stay').innerHTML = !stays.length ? '' : '<h3>Where I’m staying</h3>' + (list.map(s => `
+    <div class="card${isTonight(s) ? ' tonight' : ''}" data-id="${s.id}">
+      <div class="tags">${isTonight(s) ? '<span class="tonight">Tonight</span>' : ''}<span>${shortDate(s.checkin)} – ${shortDate(s.checkout)}</span>${pinTag(s)}</div>
+      <h2>${esc(s.local)}</h2>${s.local === s.name ? '' : `<div class="roman">${esc(s.name)}</div>`}
+      <div class="meta">${s.desk ? '<b>Room:</b> ' : ''}${esc(s.address)}</div>
+      ${s.phone ? `<div class="meta">${esc(s.phone)}</div>` : ''}
+      ${s.notes ? `<div class="meta warn">${esc(s.notes)}</div>` : ''}
+      ${stayActions(s, s.phone)}
+      ${s.desk ? `<div class="sub" data-id="${s.desk.id}"><div class="meta"><b>Check in here first:</b> ${esc(s.desk.name)}</div>
+        <div class="meta">${esc(s.desk.address)}</div>${stayActions(s.desk)}</div>` : ''}
+    </div>`).join('') || '<p class="meta">No stay saved for this city.</p>');
+}
+
+$('#panel').addEventListener('click', async e => {
+  const el = e.target.closest('[data-id]');
+  if (!el || e.target.closest('a')) return;
+  const id = el.dataset.id;
+  const p = [...stayPoints(), ...city.places].find(x => x.id === id);
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'star') {
     const k = city.id + '/' + p.id;
@@ -161,13 +265,14 @@ $('#list').addEventListener('click', async e => {
     $('#dphrase').textContent = city.driverPhrase;
     $('#dname').textContent = p.local;
     $('#daddr').textContent = p.address || '';
-    $('#dmetro').textContent = pinnable(p) ? nearest(p) : '';
+    $('#dmetro').textContent = pinnable(p) && !p.approx ? nearest(p) : '';
     $('#driver').hidden = false;
   } else if (act === 'copy') {
     const btn = e.target;
-    try { await navigator.clipboard.writeText(`${p.local}\n${p.address || ''}`); btn.textContent = 'Copied'; }
+    const text = id.startsWith('stay-') ? p.address || '' : `${p.local}\n${p.address || ''}`;
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
     catch { btn.textContent = 'Copy failed'; }
-  } else select(p.id, 'list');
+  } else select(id, 'list');
 });
 $('#driverclose').onclick = () => { $('#driver').hidden = true; };
 
@@ -184,12 +289,14 @@ $('#chips').addEventListener('click', e => {
   if (c === 'fav') favOnly = !favOnly; else off.has(c) ? off.delete(c) : off.add(c);
   chips(); render();
 });
-function fit() {
-  const pts = city.places.filter(p => pinnable(p) && (!day || p.day === day));
-  if (!day || !pts.length) return map.easeTo({ center: city.center, zoom: city.zoom });
+function fit(animate = true) {
+  let pts = city.places.filter(p => pinnable(p) && (!day || p.day === day));
+  if (!pts.length) return map.easeTo({ center: city.center, zoom: city.zoom, padding: pad() });
+  if (!day) pts = [...pts, ...stayPoints().filter(pinnable)];
   const b = new maplibregl.LngLatBounds();
   pts.forEach(p => b.extend([p.lng, p.lat]));
-  map.fitBounds(b, { padding: 45, maxZoom: 14.5 });
+  map.setPadding(pad());
+  map.fitBounds(b, { padding: { top: 70, bottom: 30, left: 30, right: 60 }, maxZoom: 14.5, duration: animate ? 500 : 0 });
 }
 $('#day').onchange = e => { day = e.target.value; render(); fit(); };
 
@@ -278,14 +385,16 @@ async function showCity(id) {
   const [w, s, e, n] = city.bounds;
   map = new maplibregl.Map({
     container: 'map', style: mapStyle(city.id, basemap), center: city.center, zoom: city.zoom,
-    maxBounds: [[w - 0.1, s - 0.1], [e + 0.1, n + 0.1]], maxZoom: 18, attributionControl: false,
+    maxBounds: [[w - 0.15, s - 0.15], [e + 0.15, n + 0.15]], maxZoom: 18, attributionControl: false,
     localIdeographFontFamily: "'PingFang SC','Apple SD Gothic Neo',sans-serif", dragRotate: false
   });
   map.touchZoomRotate.disableRotation();
+  map.setPadding(pad());
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
-  chips(); render(); offlineStatus(); stayButtons();
-  if (day) fit();
+  $('#panel').scrollTop = 0;
+  chips(); render(); layout(); offlineStatus(); stayButtons();
+  fit(false);
 }
 
 /* ---------- stays (kept only on this device) ---------- */
@@ -298,8 +407,10 @@ $('#file').onchange = async e => {
     const list = JSON.parse(await f.text()).stays;
     if (!Array.isArray(list) || !list.every(s => s && s.city && s.name)) throw new Error('expected {"stays":[{"city":…,"name":…}]}');
     stays = list; save('stays', stays); render(); stayButtons();
-    const unpinned = list.filter(s => !Number.isFinite(s.lat) || !Number.isFinite(s.lng)).length;
-    $('#status').textContent = `Imported ${list.length} stay(s).` + (unpinned ? ` ${unpinned} without coordinates: listed, no pin.` : '');
+    navigator.storage?.persist?.();
+    $('#panel').scrollTop = 0;
+    const unpinned = list.filter(s => !pinnable(s)).length;
+    $('#status').textContent = `Saved ${list.length} stay(s) on this device.` + (unpinned ? ` ${unpinned} have no pin.` : '');
   } catch (err) { $('#status').textContent = 'Could not import: ' + err.message; }
   e.target.value = '';
 };
@@ -320,4 +431,10 @@ $('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays');
   const here = cities.filter(c => cityDays(c).includes(today(c))).map(c => c.id);
   const last = load('city', cities[0].id);
   await showCity(here.length && !here.includes(last) ? here[0] : last);
+  // redraw when the window resizes or the phone turns
+  let t;
+  const redraw = () => { clearTimeout(t); t = setTimeout(layout, 120); };
+  addEventListener('resize', redraw);
+  addEventListener('orientationchange', () => setTimeout(layout, 350));
+  new ResizeObserver(redraw).observe($('#top'));
 })();
