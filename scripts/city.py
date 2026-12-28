@@ -22,19 +22,23 @@ M = 111320
 MIRRORS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
            "https://overpass.kumi.systems/api/interpreter"]
 
-def overpass(query):
+def overpass(query, essential=True):
+    """Two quick tries. A non-essential query that fails returns nothing."""
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / (hashlib.sha1(query.encode()).hexdigest()[:16] + ".json")
     if not path.exists():
-        for attempt in range(4):
-            r = subprocess.run(["curl", "-sf", "-m", "200", "-A", UA, "--data-urlencode", "data=" + query,
+        for attempt in range(2):
+            r = subprocess.run(["curl", "-sf", "-m", "45", "-A", UA, "--data-urlencode", "data=" + query,
                                 MIRRORS[attempt % len(MIRRORS)]], capture_output=True)
             if r.returncode == 0 and b'"elements"' in r.stdout and b"runtime error" not in r.stdout:
                 path.write_bytes(r.stdout)
                 break
-            time.sleep(10 * (attempt + 1))
+            time.sleep(3)
         else:
-            raise SystemExit("Overpass did not answer: " + query[:200])
+            if essential:
+                raise SystemExit("Overpass did not answer: " + query[:200])
+            print("  skipped a lookup:", query[:100])
+            return []
     return json.loads(path.read_text())["elements"]
 
 def metro(boxes):
@@ -87,7 +91,7 @@ def extras(boxes, stations):
     boxes_q = "".join(f'node["railway"="subway_entrance"]["ref"]({s},{w},{n},{e});'
                       f'node["railway"="station"]["name:en"]({s},{w},{n},{e});'
                       f'rel["boundary"="administrative"]["admin_level"="6"]({s},{w},{n},{e});' for w, s, e, n in boxes)
-    els = overpass(f"[out:json][timeout:180];({boxes_q});out tags center;")
+    els = overpass(f"[out:json][timeout:180];({boxes_q});out tags center;", essential=False)
     english = {x["tags"]["name"].removesuffix("역"): x["tags"]["name:en"] for x in els
                if x["type"] == "node" and x.get("tags", {}).get("railway") == "station" and x["tags"].get("name")}
     for f in stations:
@@ -158,7 +162,7 @@ def elements(ids):
         return {}
     kind = {"node": "node", "way": "way", "relation": "rel"}
     q = "".join(f"{kind[i.split('/')[0]]}({i.split('/')[1]});" for i in sorted(ids))
-    return {f"{e['type']}/{e['id']}": e for e in overpass(f"[out:json][timeout:180];({q});out geom;")}
+    return {f"{e['type']}/{e['id']}": e for e in overpass(f"[out:json][timeout:180];({q});out geom;", essential=False)}
 
 def centre_of(e):
     if "lat" in e:
@@ -204,16 +208,19 @@ def build_areas(cid, conf, places):
             {n for c in spec["corners"] if isinstance(c[0], str) for n in c} | {e for e in spec["edges"] if e})
         box = spec.get("box") or [p["lat"] - 0.012, p["lng"] - 0.015, p["lat"] + 0.012, p["lng"] + 0.015]
         pattern = "|".join(names)
-        ways.append(f'way["highway"]["name"~"^({pattern})( |$)"]({",".join(f"{v:.4f}" for v in box)});')
+        if pattern:  # traced-by-coordinates areas need no streets
+            ways.append(f'way["highway"]["name"~"^({pattern})( |$)"]({",".join(f"{v:.4f}" for v in box)});')
     streets = {}
     if ways:
-        for e in overpass(f"[out:json][timeout:180];({''.join(ways)});out geom;"):
+        for e in overpass(f"[out:json][timeout:180];({''.join(ways)});out geom;", essential=False):
             streets.setdefault(e["tags"]["name"].split(" ")[0] if cid == "hongkong" else e["tags"]["name"], []).append(
                 [(g["lat"], g["lon"]) for g in e["geometry"]])
     found = elements([s["boundary"] for s in specs.values() if "boundary" in s])
     out = []
     for pid, spec in specs.items():
         p = places[pid]
+        if "boundary" in spec and spec["boundary"] not in found:
+            continue
         approx, zone = False, None
         if "street" in spec:
             lines = [w for n in spec["street"].split("|") for w in streets.get(n, [])]
@@ -309,7 +316,7 @@ def build(cid):
         pattern = "|".join(sorted(near))
         q = "".join(f'way["highway"]["name"~"^({pattern})"]({a},{b},{c},{d});way["leisure"="park"]["name"~"^({pattern})"]({a},{b},{c},{d});'
                     for b, a, d, c in boxes[:1])
-        hits = overpass(f"[out:json][timeout:180];({q});out center tags;")
+        hits = overpass(f"[out:json][timeout:180];({q});out center tags;", essential=False)
         for p in city["places"]:
             match = [e for e in hits if p.get("near") and e["tags"]["name"].startswith(p["near"])]
             if match and p.get("lat") is None:

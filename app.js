@@ -95,7 +95,7 @@ function cityStays() {
 const stayPoints = () => cityStays().flatMap(s => s.desk ? [s, s.desk] : [s]);
 const isTonight = s => { const d = today(city); return s.checkin <= d && d < s.checkout; };
 const shortDate = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '?';
-const visible = () => city.places.filter(p => !off.has(p.cat) && (!day || p.day === day) && (!favOnly || favs.has(city.id + '/' + p.id)));
+const visible = () => city.places.filter(p => !off.has(p.cat) && (!day || !p.day || p.day === day) && (!favOnly || favs.has(city.id + '/' + p.id)));
 const cityDays = c => [...new Set([...c.places, ...(c.eat || [])].map(p => p.day).filter(Boolean))].sort();
 const today = c => new Intl.DateTimeFormat('en-CA', { timeZone: c.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const dayLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
@@ -116,28 +116,31 @@ function layout() {
   setSize(size);
   if (map) { map.resize(); map.setPadding(pad()); }
 }
+const spot = id => markers.get(id)?.getLngLat() || [city.places.find(p => p.id === id && p.extra && pinnable(p))].filter(Boolean).map(p => [p.lng, p.lat])[0];
 const card = id => document.querySelector(`[data-id="${CSS.escape(id)}"]`);
 function select(id, from) {
   selected = id;
   for (const [k, m] of markers) m.getElement().classList.toggle('sel', k === id);
   for (const el of document.querySelectorAll('#panel [data-id]')) el.classList.toggle('sel', el.dataset.id === id);
   if (map.getLayer('area-sel')) map.setFilter('area-sel', ['==', ['get', 'id'], id]);
+  if (map.getLayer('extra-sel')) map.setFilter('extra-sel', ['==', ['get', 'id'], id]);
   const area = areaOf(id);
   if (from === 'pin') {
     if (phone.matches && size === 'peek') setSize('half');
     setTimeout(() => card(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 220);
-    if (markers.has(id)) map.easeTo({ center: markers.get(id).getLngLat(), padding: pad() });
+    const at = spot(id);
+    if (at) map.easeTo({ center: at, zoom: Math.max(map.getZoom(), markers.has(id) ? 0 : 14), padding: pad() });
   }
   if (from === 'list') {
-    const m = markers.get(id);
-    if (!m && !area) return;
+    const at = spot(id);
+    if (!at && !area) return;
     if (phone.matches && size === 'full') setSize('half');
     if (area) {
       map.setPadding(pad());
       const [w, s, e, n] = area.bbox;
       return map.fitBounds([[w, s], [e, n]], { padding: 30, maxZoom: 16 });
     }
-    map.easeTo({ center: m.getLngLat(), zoom: Math.max(map.getZoom(), 14), padding: pad() });
+    map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 14), padding: pad() });
   }
 }
 
@@ -181,7 +184,7 @@ function render() {
     return el;
   };
   for (const p of items) {
-    if (!pinnable(p) || areaOf(p.id)) continue;
+    if (!pinnable(p) || p.extra || areaOf(p.id)) continue;
     pin(p, (p.maybe ? 'maybe' : '') + (p.approx ? ' approx' : ''), p.maybe ? '?' : '').style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
   }
   for (const p of stayPoints()) if (pinnable(p)) pin(p, 'house' + (p.approx ? ' approx' : ''), p.id.endsWith('desk') ? '🔑' : '🏠');
@@ -192,7 +195,7 @@ function render() {
     return `<li class="card" data-id="${esc(p.id)}" style="--c:${CATS[p.cat]?.[1] || '#555'}">
       <div class="head"><div><h2>${esc(p.local)}</h2><div class="roman">${esc(p.roman)}</div><strong>${esc(p.name)}</strong></div>
       <button class="star" data-act="star" aria-label="Favorite" aria-pressed="${faved}">${faved ? '★' : '☆'}</button></div>
-      <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.area ? `<span>area${areaOf(p.id)?.properties.approx ? ', outline approximate' : ''}</span>` : ''}
+      <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.extra ? '<span>extra</span>' : ''}${p.area ? `<span>area${areaOf(p.id)?.properties.approx ? ', outline approximate' : ''}</span>` : ''}
       ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}${p.approx ? '<span class="check">approx</span>' : ''}</div>
       <p class="li-p">${esc(p.why)}</p>
       <div class="meta">${esc(p.address)}</div>
@@ -291,7 +294,7 @@ $('#chips').addEventListener('click', e => {
   chips(); render();
 });
 function fit(animate = true) {
-  let pts = city.places.filter(p => pinnable(p) && (!day || p.day === day));
+  let pts = city.places.filter(p => pinnable(p) && !p.extra && (!day || p.day === day));
   if (!pts.length) return map.easeTo({ center: city.center, zoom: city.zoom, padding: pad() });
   if (!day) pts = [...pts, ...stayPoints().filter(pinnable)];
   const b = new maplibregl.LngLatBounds();
@@ -311,13 +314,16 @@ const shownIds = () => ['literal', visible().map(p => p.id)];
 const areaFilter = kind => ['all', ['==', ['geometry-type'], kind], ['!', ['has', 'zone']], ['in', ['get', 'id'], shownIds()]];
 const AREA_LAYERS = { 'area-fill': 'Polygon', 'area-line': 'Polygon', 'area-street': 'LineString', 'area-name': 'Point' };
 /* Invisible boxes under the pins, so no label is drawn beneath one. */
-const pinData = () => ({ type: 'FeatureCollection', features: [...visible().filter(p => !areaOf(p.id)), ...stayPoints()].filter(pinnable)
+const pinData = () => ({ type: 'FeatureCollection', features: [...visible().filter(p => !p.extra && !areaOf(p.id)), ...stayPoints()].filter(pinnable)
   .map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })) });
 function syncMap() {
   if (!map?.getLayer('area-fill')) return;
   for (const [id, kind] of Object.entries(AREA_LAYERS)) map.setFilter(id, areaFilter(kind));
   map.getSource('pins').setData(pinData());
+  map.getSource('extras').setData(extraData());
 }
+const extraData = () => ({ type: 'FeatureCollection', features: visible().filter(p => p.extra && pinnable(p))
+  .map(p => ({ type: 'Feature', properties: { id: p.id, name: p.local, color: CATS[p.cat]?.[1] || '#555' }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })) });
 
 /* ---------- map style: three levels of detail ----------
    city (< 12.5): water, parks, major roads, metro lines, district names, pins
@@ -421,7 +427,8 @@ function mapStyle(id, basemap) {
     glyphs: abs('./') + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       protomaps: { type: 'vector', url: 'pmtiles://' + id }, metro: { type: 'geojson', data: metroFC || EMPTY },
-      areas: { type: 'geojson', data: areaData() }, pins: { type: 'geojson', data: pinData() }
+      areas: { type: 'geojson', data: areaData() }, pins: { type: 'geojson', data: pinData() },
+      extras: { type: 'geojson', data: extraData() }
     },
     layers: [...detail(basemap),
       { id: 'area-fill', type: 'fill', source: 'areas', filter: areaFilter('Polygon'), paint: { 'fill-color': tone, 'fill-opacity': 0.1 } },
@@ -460,6 +467,15 @@ function mapStyle(id, basemap) {
         layout: { 'text-field': ownName('local'), 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 15, 16],
           'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.4 },
         paint: label(tone, { 'text-halo-width': 2 }) },
+      { id: 'extra-sel', type: 'circle', source: 'extras', filter: ['==', ['get', 'id'], ''],
+        paint: { 'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#111', 'circle-stroke-width': 2.5 } },
+      { id: 'extra-dot', type: 'circle', source: 'extras',
+        paint: { 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 13, 5.5, 16, 8] } },
+      { id: 'extra-name', type: 'symbol', source: 'extras', minzoom: 13.5,
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 11.5, 'text-padding': 4,
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.9 },
+        paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
       { id: 'pin-block', type: 'symbol', source: 'pins', layout: { 'icon-image': 'blank', 'icon-allow-overlap': true } }
     ]
   };
@@ -538,7 +554,9 @@ async function showCity(id) {
   });
   map.on('click', e => {
     if (e.originalEvent.target.closest?.('.maplibregl-marker')) return;
-    const hit = map.queryRenderedFeatures(e.point, { layers: ['area-fill', 'area-street'] })[0];
+    const { x, y } = e.point;
+    const hit = map.queryRenderedFeatures([[x - 12, y - 12], [x + 12, y + 12]], { layers: ['extra-dot', 'extra-name'] })[0]
+      || map.queryRenderedFeatures(e.point, { layers: ['area-fill', 'area-street'] })[0];
     if (hit) select(hit.properties.id, 'pin');
   });
   map.setPadding(pad());
