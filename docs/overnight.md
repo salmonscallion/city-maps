@@ -13,3 +13,11 @@ Local commits only. Nothing pushed or published.
 - 15-16. Added 8 more food, music and bar spots with sources (approx, mostly unchecked). Flagged DDC, Club FF, Yuyintang and The Wanch as possibly closed. Duplicate and far-pin check found only day trips and near neighbours; nothing of yours was deleted. District errors could only be checked by distance.
 - 17. Offline: with the local server stopped, the app reloaded and all seven cities drew their map and metro, and essentials opened. File sizes left as they are: map tiles are nearly all of the 104 MB, and shrinking them means losing zoom detail.
 - 18. Ten annoyances fixed: (1) filters filled half the phone, now one swipe row; (2) no search; (3) top picks not filterable; (4) offline save buried at the bottom; (5) descriptions cut to one line; (6) vague empty Saved message; (7) no distance from me; (8) list order (top picks, then yours, then extras); (9) switching city left the sheet open; (10) no nearest-first when location is on. Distance and nearest-first are untested (no location here).
+
+## Summary
+
+- Nothing was pushed or published. The live site is unchanged; all of this is local commits.
+- Your list jumped from item 5 to item 11, so there was no 6 to 10 to do.
+- To publish: `python3 scripts/publish.py "overnight work"`. Then on your phone reload twice, re-import `private/stays.json` (for the new Chongqing pin) and check the saved cities.
+- Not verified: anything on a real iPhone, distance and nearest-first (needs location), and new shops and restaurants (marked "check" or "not checked").
+- Still thin: cameras in Chongqing and Xi'an rest on old or general listings.

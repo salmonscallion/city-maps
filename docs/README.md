@@ -2,7 +2,7 @@
 
 Offline-capable city maps, published with GitHub Pages: https://salmonscallion.github.io/city-maps/
 
-    index.html app.js style.css sw.js places.json   the site
+    index.html app.js style.css sw.js places.json areas.json essentials.json   the site
     data/ fonts/ vendor/ icons/                     map tiles, metro, libraries
     scripts/   build and geocoding
     private/   bookings and stays (git ignores it)
@@ -24,7 +24,7 @@ Then open http://127.0.0.1:8765. Keep `-a 127.0.0.1`: without it, other devices 
 
     python3 scripts/city.py beijing
 
-Map boxes and area outlines are in `scripts/cities.json`; the script header explains them. It needs `brew install pmtiles`, re-extracts tiles only when the boxes change, caches OpenStreetMap answers in `raw/cache/` (delete a file there to ask again) and raises the city's version when its data changes.
+Map boxes are in `scripts/cities.json`; neighbourhood outlines and their text are edited by hand in `areas.json`, emergency numbers and phrases in `essentials.json`; the script header explains them. It needs `brew install pmtiles`, re-extracts tiles only when the boxes change, caches OpenStreetMap answers in `raw/cache/` (delete a file there to ask again) and raises the city's version when its data changes.
 
 The map style is `vendor/basemap-layers.json`, made by `scripts/make_style.mjs` (needs `npm install @protomaps/basemaps@5`).
 
@@ -36,8 +36,8 @@ It rebuilds the service worker, checks for private data, commits, pushes and che
 
 ## Stays
 
-`private/stays.json` is never published. Send it to a device (AirDrop on iPhone), open the site and tap "Import my stays". It stays on that device until "Remove stays".
+`private/stays.json` is never published. Send it to a device (AirDrop on iPhone), open the site and tap "Import my stays". It stays on that device until "Remove stays". On localhost the site reads the file directly.
 
 ## Credits
 
-Map data © OpenStreetMap contributors (ODbL). Basemap by Protomaps. MapLibre GL JS, PMTiles, Noto Sans (OFL).
+Map data © OpenStreetMap contributors (ODbL). Basemap by Protomaps. MapLibre GL JS, PMTiles, Noto Sans (OFL). Icons from Lucide (ISC).
