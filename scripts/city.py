@@ -5,11 +5,6 @@ Usage: python3 scripts/city.py <id> [...]
        python3 scripts/city.py <id> --find "name" [...]   (look up OpenStreetMap ids)
 Tiles are only re-extracted when the boxes change; every Overpass answer is cached in raw/cache/.
 Needs: pmtiles (brew install pmtiles) and curl.
-
-Areas (in cities.json) are one of:
-  {"street": "name"}                      a highlighted line ("box": [s,w,n,e] to clip it)
-  {"boundary": "way/1" or "relation/2"}   an OpenStreetMap outline
-  {"corners": [...], "edges": [...]}      traced: corners are two street names or [lat, lng]
 """
 import collections, hashlib, json, math, pathlib, subprocess, sys, tempfile, time
 
@@ -118,41 +113,6 @@ def dist(a, b):
     (ax, ay), (bx, by) = xy(a), xy(b)
     return math.hypot(ax - bx, ay - by)
 
-def dense(way):
-    out = []
-    for a, b in zip(way, way[1:]):
-        n = max(1, int(dist(a, b) / 10))
-        out += [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n)]
-    return out + way[-1:]
-
-def corner(streets, c):
-    if not isinstance(c[0], str):
-        return c
-    d, a, b = min((dist(p, q), p, q) for p in streets[c[0]] for q in streets[c[1]])
-    return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-
-def along(points, a, b, step=110):
-    """Street vertices between a and b, averaged per step so dual carriageways stay one line."""
-    (ax, ay), (bx, by) = xy(a), xy(b)
-    length2 = (bx - ax) ** 2 + (by - ay) ** 2
-    bins = {}
-    for p in points:
-        px, py = xy(p)
-        t = ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / length2
-        off = abs((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / math.sqrt(length2)
-        if 0.03 < t < 0.97 and off < min(120, 0.2 * math.sqrt(length2)):
-            bins.setdefault(int(t * math.sqrt(length2) / step), []).append(p)
-    return [(sum(p[0] for p in v) / len(v), sum(p[1] for p in v) / len(v)) for _, v in sorted(bins.items())]
-
-def inside(p, ring):
-    y, x = p
-    hit = False
-    for (y1, x1), (y2, x2) in zip(ring, ring[1:]):
-        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) / (y2 - y1) * (x2 - x1):
-            hit = not hit
-    return hit
-
-
 def ll(p):
     return [round(p[1], 6), round(p[0], 6)]
 
@@ -169,100 +129,6 @@ def centre_of(e):
         return e["lat"], e["lon"]
     b = e["bounds"]
     return (b["minlat"] + b["maxlat"]) / 2, (b["minlon"] + b["maxlon"]) / 2
-
-def join(parts):
-    """Join way geometries end to end into one ring."""
-    ring = parts.pop(0)
-    while parts:
-        i = next((i for i, w in enumerate(parts) if ring[-1] in (w[0], w[-1])), None)
-        if i is None:
-            break
-        w = parts.pop(i)
-        ring += (w if w[0] == ring[-1] else w[::-1])[1:]
-    return ring
-
-def buffer(line, r=45):
-    """Rectangles around a street, so places beside it count as inside."""
-    out = []
-    for a, b in zip(line, line[1:]):
-        (ax, ay), (bx, by) = xy(a), xy(b)
-        n = math.hypot(bx - ax, by - ay) or 1
-        ux, uy = (bx - ax) / n * r, (by - ay) / n * r
-        k = math.cos(math.radians(a[0]))
-        def at(p, dx, dy):
-            return [round(p[1] + dx / (M * k), 6), round(p[0] + dy / M, 6)]
-        ring = [at(a, -ux - uy, -uy + ux), at(b, ux - uy, uy + ux), at(b, ux + uy, uy - ux), at(a, -ux + uy, -uy - ux)]
-        out.append([ring + ring[:1]])
-    return out
-
-def build_areas(cid, conf, places):
-    specs = conf["areas"]
-    if not specs:
-        return []
-    ways = []
-    for pid, spec in specs.items():
-        if "boundary" in spec:
-            continue
-        p = places[pid]
-        names = spec["street"].split("|") if "street" in spec else sorted(
-            {n for c in spec["corners"] if isinstance(c[0], str) for n in c} | {e for e in spec["edges"] if e})
-        box = spec.get("box") or [p["lat"] - 0.012, p["lng"] - 0.015, p["lat"] + 0.012, p["lng"] + 0.015]
-        pattern = "|".join(names)
-        if pattern:  # traced-by-coordinates areas need no streets
-            ways.append(f'way["highway"]["name"~"^({pattern})( |$)"]({",".join(f"{v:.4f}" for v in box)});')
-    streets = {}
-    if ways:
-        for e in overpass(f"[out:json][timeout:180];({''.join(ways)});out geom;", essential=False):
-            streets.setdefault(e["tags"]["name"].split(" ")[0] if cid == "hongkong" else e["tags"]["name"], []).append(
-                [(g["lat"], g["lon"]) for g in e["geometry"]])
-    found = elements([s["boundary"] for s in specs.values() if "boundary" in s])
-    out = []
-    for pid, spec in specs.items():
-        p = places[pid]
-        if "boundary" in spec and spec["boundary"] not in found:
-            continue
-        approx, zone = False, None
-        if "street" in spec:
-            lines = [w for n in spec["street"].split("|") for w in streets.get(n, [])]
-            if not lines:
-                print(f"  area {pid}: no such street, left as a pin")
-                continue
-            geometry = {"type": "MultiLineString", "coordinates": [[ll(q) for q in w] for w in lines]}
-            zone = [poly for w in lines for poly in buffer(w)]
-            pts = [q for w in lines for q in w]
-            label = min(pts, key=lambda q: dist(q, (sum(a for a, _ in pts) / len(pts), sum(b for _, b in pts) / len(pts))))
-        else:
-            if "boundary" in spec:
-                e = found[spec["boundary"]]
-                if e["type"] == "way":
-                    ring = [(g["lat"], g["lon"]) for g in e["geometry"]]
-                else:
-                    ring = join([[(g["lat"], g["lon"]) for g in m["geometry"]] for m in e["members"] if m.get("role") == "outer"])
-                if ring[0] != ring[-1]:
-                    raise SystemExit(f"{cid}/{pid}: boundary is not closed")
-            else:
-                dense_streets = {k: [q for w in v for q in dense(w)] for k, v in streets.items()}
-                cs = [corner(dense_streets, c) for c in spec["corners"]]
-                ring = []
-                for i, c in enumerate(cs):
-                    ring.append(c)
-                    if spec["edges"][i]:
-                        ring += along(dense_streets[spec["edges"][i]], c, cs[(i + 1) % len(cs)])
-                ring.append(cs[0])
-                approx = True
-            geometry = {"type": "Polygon", "coordinates": [[ll(q) for q in ring]]}
-            pts = ring
-            label = (sum(q[0] for q in ring[:-1]) / (len(ring) - 1), sum(q[1] for q in ring[:-1]) / (len(ring) - 1))
-        lons, lats = [q[1] for q in pts], [q[0] for q in pts]
-        props = {"id": pid, "city": cid, "night": bool(p.get("night")), "approx": approx, "local": p.get("label") or p["local"],
-                 "en": p.get("labelEn") or p["name"].split(" (")[0]}
-        out.append({"type": "Feature", "properties": props, "bbox": [min(lons), min(lats), max(lons), max(lats)], "geometry": geometry})
-        out.append({"type": "Feature", "properties": {**props, "label": True}, "geometry": {"type": "Point", "coordinates": ll(label)}})
-        if zone:
-            out.append({"type": "Feature", "properties": {"id": pid, "city": cid, "zone": True},
-                        "geometry": {"type": "MultiPolygon", "coordinates": zone}})
-        print(f"  area {pid}: {geometry['type']}, {max(lons) - min(lons):.4f} x {max(lats) - min(lats):.4f} deg, approximate={approx}")
-    return out
 
 def write_places(data):
     cities = []
@@ -329,12 +195,6 @@ def build(cid):
                 p["lat"], p["lng"] = (round(v, 6) for v in centre_of(found[p["osm"]]))
             else:
                 p["lat"] = p["lng"] = None
-
-    areas = build_areas(cid, conf, {p["id"]: p for p in city["places"]})
-    path = ROOT / "areas.json"
-    old = json.loads(path.read_text())["features"] if path.exists() else []
-    path.write_text(json.dumps({"type": "FeatureCollection", "features": [f for f in old if f["properties"]["city"] != cid] + areas},
-                               ensure_ascii=False, separators=(",", ":")))
 
     size = tiles.stat().st_size + (ROOT / "data" / f"{cid}-metro.json").stat().st_size
     digest = hashlib.sha1(tiles.read_bytes() + (ROOT / "data" / f"{cid}-metro.json").read_bytes()).hexdigest()

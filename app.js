@@ -1,10 +1,18 @@
 'use strict';
-const CATS = {
-  food:['Food','#d9480f'], bars:['Bars','#7048e8'], nightlife:['Nightlife','#c2255c'], music:['Live music','#1971c2'],
-  vintage:['Vintage','#0c8599'], shop:['Shops','#1098ad'], markets:['Markets','#e8a100'], museum:['Museums','#2b8a3e'],
-  culture:['Culture','#66a80f'], sights:['Sights','#5c4033'], neighborhood:['Neighborhoods','#868e96'],
-  daytrip:['Day trips','#a61e4d'], hotspring:['Hot spring','#0b7285']
+/* Filter groups: each chip, its pin colour and icon, and the place categories it covers. */
+const GROUPS = {
+  food: ['Food', '🍜', '#e8590c', ['food']],
+  nightlife: ['Nightlife', '🍸', '#9c36b5', ['bars', 'nightlife']],
+  music: ['Live music', '🎵', '#1864ab', ['music']],
+  vintage: ['Vintage & thrift', '👕', '#0b7285', ['vintage', 'shop']],
+  camera: ['Cameras', '📷', '#343a40', ['camera']],
+  records: ['Records & books', '📚', '#8b4a2b', ['records']],
+  markets: ['Markets', '🛍️', '#c27700', ['markets']],
+  culture: ['Culture', '🏛️', '#2b8a3e', ['culture', 'museum', 'sights', 'daytrip', 'hotspring']],
+  areas: ['Areas', '🗺️', '#3b5bdb', ['neighborhood']]
 };
+const groupOf = cat => Object.keys(GROUPS).find(g => GROUPS[g][3].includes(cat)) || 'culture';
+const KINDS = { cool: ['Cool area', '#0c8577'], night: ['Nightlife area', '#a61e8c'] };
 const $ = s => document.querySelector(s);
 const abs = p => new URL(p, location.href).href;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,8 +20,8 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const DATA = 'city-data-v1';
 
-let cities, city, map, markers = new Map(), selected = null, metroFC = null;
-let favs = new Set(load('favs', [])), stays = load('stays', []), off = new Set(), favOnly = false, day = '';
+let cities, city, map, markers = new Map(), selected = null, metroFC = null, popup = null;
+let favs = new Set(load('favs', [])), stays = load('stays', []), only = null, favOnly = false;
 let eaten = new Set(load('eaten', []));
 const blobs = {};
 
@@ -78,10 +86,9 @@ function nearest(p) {
     if (d < bd) { bd = d; best = f.properties; }
   }
   if (!best) return '';
-  return `${best.name}${best.en ? ' ' + best.en : ''} · ${bd < 1000 ? Math.round(bd / 10) * 10 + ' m' : (bd / 1000).toFixed(1) + ' km'} straight line`;
+  return `${best.en || best.name} · ${bd < 1000 ? Math.round(bd / 10) * 10 + ' m' : (bd / 1000).toFixed(1) + ' km'}`;
 }
 
-/* ---------- list and pins ---------- */
 /* Each stay, plus its check-in desk when that is somewhere else. */
 function cityStays() {
   const out = [];
@@ -95,7 +102,6 @@ function cityStays() {
 const stayPoints = () => cityStays().flatMap(s => s.desk ? [s, s.desk] : [s]);
 const isTonight = s => { const d = today(city); return s.checkin <= d && d < s.checkout; };
 const shortDate = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '?';
-const visible = () => city.places.filter(p => !off.has(p.cat) && (!day || !p.day || p.day === day) && (!favOnly || favs.has(city.id + '/' + p.id)));
 const cityDays = c => [...new Set([...c.places, ...(c.eat || [])].map(p => p.day).filter(Boolean))].sort();
 const today = c => new Intl.DateTimeFormat('en-CA', { timeZone: c.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const dayLabel = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
@@ -104,8 +110,10 @@ const pinnable = p => Number.isFinite(p.lat) && Number.isFinite(p.lng);
 const phone = matchMedia('(max-width:799px) and (orientation:portrait), (max-width:559px)');
 const sheet = $('#sheet');
 let size = 'peek';
-const sheetPx = s => s === 'peek' ? Math.min(190, innerHeight * 0.3) : s === 'half' ? innerHeight * 0.52 : innerHeight - $('#top').offsetHeight - 8;
-const pad = () => phone.matches ? { top: $('#top').offsetHeight, bottom: Math.min(sheetPx(size), innerHeight * 0.52), left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 };
+/* peek shows every filter chip; the list opens above it */
+const peekPx = () => $('#grip').offsetHeight + $('#chips').offsetHeight;
+const sheetPx = s => s === 'peek' ? peekPx() : s === 'half' ? Math.max(innerHeight * 0.6, peekPx() + 170) : innerHeight - $('#top').offsetHeight - 8;
+const pad = () => phone.matches ? { top: $('#top').offsetHeight, bottom: Math.min(sheetPx(size), innerHeight * 0.6), left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 };
 function setSize(s) {
   size = s;
   sheet.dataset.size = s;
@@ -116,31 +124,55 @@ function layout() {
   setSize(size);
   if (map) { map.resize(); map.setPadding(pad()); }
 }
-const spot = id => markers.get(id)?.getLngLat() || [city.places.find(p => p.id === id && p.extra && pinnable(p))].filter(Boolean).map(p => [p.lng, p.lat])[0];
-const card = id => document.querySelector(`[data-id="${CSS.escape(id)}"]`);
+/* ---------- what is shown ---------- */
+let areas = [];
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const cityAreas = () => areas.filter(f => f.properties.city === city.id);
+const faved = id => favs.has(city.id + '/' + id);
+/* An outline that stands for one of my places shares its id, so the star carries over. */
+const areaKey = f => f.properties.pick || 'a-' + f.properties.id;
+const outlined = () => new Set(cityAreas().map(f => f.properties.pick).filter(Boolean));
+const visible = () => city.places.filter(p => (!only || groupOf(p.cat) === only) && (!favOnly || faved(p.id)));
+const shownAreas = () => (only && only !== 'areas') ? [] : cityAreas().filter(f => !favOnly || faved(areaKey(f)));
+const pinPlaces = () => { const hide = outlined(); return visible().filter(p => pinnable(p) && !hide.has(p.id)); };
+const point = (lng, lat, properties = {}) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lng, lat] } });
+const collection = features => ({ type: 'FeatureCollection', features });
+const pinData = () => collection(pinPlaces().map(p => point(p.lng, p.lat, { id: p.id, name: p.name, icon: groupOf(p.cat) + (p.top ? '-top' : ''), pick: p.top ? 2 : p.extra ? 0 : 1 })));
+const areaData = () => collection(shownAreas());
+const areaPoints = () => collection(shownAreas().map(f => point(...f.properties.centre, f.properties)));
+
+/* ---------- selection ---------- */
+const card = id => document.querySelector(`#panel [data-id="${CSS.escape(id)}"]`);
+function areaPopup(f) {
+  const q = f.properties;
+  popup?.remove();
+  popup = new maplibregl.Popup({ closeButton: false, maxWidth: '240px', offset: 6 }).setLngLat(q.centre)
+    .setHTML(`<b>${esc(q.name)}</b><span style="color:${KINDS[q.kind][1]}">${KINDS[q.kind][0]}</span><p>${esc(q.why)}</p>`).addTo(map);
+}
+/* from: 'map' scrolls the list to the card, 'list' flies the map to the place */
 function select(id, from) {
   selected = id;
+  popup?.remove();
   for (const [k, m] of markers) m.getElement().classList.toggle('sel', k === id);
   for (const el of document.querySelectorAll('#panel [data-id]')) el.classList.toggle('sel', el.dataset.id === id);
-  if (map.getLayer('area-sel')) map.setFilter('area-sel', ['==', ['get', 'id'], id]);
-  if (map.getLayer('extra-sel')) map.setFilter('extra-sel', ['==', ['get', 'id'], id]);
-  const area = areaOf(id);
-  if (from === 'pin') {
+  const area = cityAreas().find(f => areaKey(f) === id);
+  const p = city.places.find(x => x.id === id) || stayPoints().find(x => x.id === id);
+  const at = !area && p && pinnable(p) ? [p.lng, p.lat] : null;
+  map.getSource('sel')?.setData(at && !markers.has(id) ? point(...at) : EMPTY);
+  map.setFilter('area-sel', ['==', ['get', 'id'], area?.properties.id || '']);
+  if (from === 'map') {
     if (phone.matches && size === 'peek') setSize('half');
-    setTimeout(() => card(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 220);
-    const at = spot(id);
-    if (at) map.easeTo({ center: at, zoom: Math.max(map.getZoom(), markers.has(id) ? 0 : 14), padding: pad() });
-  }
-  if (from === 'list') {
-    const at = spot(id);
-    if (!at && !area) return;
+    setTimeout(() => card(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 240);
+    if (area) areaPopup(area);
+    else if (at) map.easeTo({ center: at, padding: pad() });
+  } else if (from === 'list' && (at || area)) {
     if (phone.matches && size === 'full') setSize('half');
     if (area) {
+      const [w, s, e, n] = area.properties.bbox;
       map.setPadding(pad());
-      const [w, s, e, n] = area.bbox;
-      return map.fitBounds([[w, s], [e, n]], { padding: 30, maxZoom: 16 });
-    }
-    map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 14), padding: pad() });
+      map.fitBounds([[w, s], [e, n]], { padding: 40, maxZoom: 15.5 });
+      areaPopup(area);
+    } else map.flyTo({ center: at, zoom: Math.max(map.getZoom(), 15.5), padding: pad() });
   }
 }
 
@@ -170,53 +202,68 @@ $('#grip').addEventListener('pointerup', endDrag);
 $('#grip').addEventListener('pointercancel', endDrag);
 $('#grip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSize(size === 'peek' ? 'half' : size === 'half' ? 'full' : 'peek'); } });
 
+/* ---------- list ---------- */
+const same = (x, y) => String(x).toLowerCase().replace(/\s/g, '') === String(y).toLowerCase().replace(/\s/g, '');
+const metroLine = p => { const m = pinnable(p) ? nearest(p) : ''; return m ? `<div class="metro">Ⓜ ${esc(m)}</div>` : ''; };
+const star = id => `<button class="star" data-act="star" aria-label="Save" aria-pressed="${faved(id)}">${faved(id) ? '★' : '☆'}</button>`;
+function cardHTML({ id, color, icon, name, local, why, at, links: l, note, warn, top }) {
+  return `<li class="card" data-id="${esc(id)}" style="--c:${color}">
+    <div class="head"><span class="ic">${icon}</span><div class="who">${top ? '<span class="top">★ Top pick</span>' : ''}<h2>${esc(name)}</h2>${same(name, local) ? '' : `<div class="local">${esc(local)}</div>`}</div>${star(id)}</div>
+    <p class="why">${esc(why)}</p>${metroLine(at)}
+    <div class="actions">${links(l)}<button data-act="copy">Copy name</button></div>
+    ${warn ? `<div class="warnline">${esc(warn)}</div>` : ''}
+    <div class="note">${note}</div></li>`;
+}
+const source = url => /^https?:/.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">source</a>` : '';
+function placeCard(p) {
+  const g = GROUPS[groupOf(p.cat)];
+  const note = [p.approx && 'approximate pin', p.extra && 'not checked', !pinnable(p) && 'no pin', p.status === 'check' && !p.extra && 'check first',
+    p.maybe && 'maybe', p.day && 'planned ' + dayLabel(p.day)].filter(Boolean).map(esc);
+  const extra = [p.address, p.hours && 'Hours: ' + p.hours].filter(Boolean).map(esc);
+  return cardHTML({ top: p.top, id: p.id, color: g[2], icon: g[1], name: p.name, local: p.local, why: p.why, at: p,
+    links: pinnable(p) && !p.approx ? mapLinks(p) : addressLinks(p),
+    warn: [p.status === 'closed' && 'Closed on your day.', p.statusNote].filter(Boolean).join(' '),
+    note: [...extra, ...note, source(p.source)].filter(Boolean).join(' · ') });
+}
+function areaCard(f) {
+  const q = f.properties, [lng, lat] = q.centre, at = { lat, lng, local: q.local };
+  return cardHTML({ id: areaKey(f), color: KINDS[q.kind][1], icon: q.kind === 'night' ? '🌙' : '✨', name: q.name, local: q.local, why: q.why, at,
+    links: addressLinks(at), note: `${KINDS[q.kind][0]} · rough outline` });
+}
 function render() {
-  const items = visible();
+  const items = visible(), hide = outlined();
   markers.forEach(m => m.remove());
   markers = new Map();
-  const pin = (p, cls, text) => {
+  const plain = !only && !favOnly; // a filter shows that category and nothing else
+  for (const p of plain ? stayPoints() : []) if (pinnable(p)) {
     const el = document.createElement('div');
-    el.className = 'pin ' + cls;
-    el.textContent = text;
-    el.title = p.name;
-    el.addEventListener('click', e => { e.stopPropagation(); select(p.id, 'pin'); });
+    el.className = 'house' + (p.approx ? ' approx' : '');
+    el.textContent = p.id.endsWith('desk') ? '🔑' : '🏠';
+    el.addEventListener('click', e => { e.stopPropagation(); select(p.id, 'map'); });
     markers.set(p.id, new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
-    return el;
-  };
-  for (const p of items) {
-    if (!pinnable(p) || p.extra || areaOf(p.id)) continue;
-    pin(p, (p.maybe ? 'maybe' : '') + (p.approx ? ' approx' : ''), p.maybe ? '?' : '').style.setProperty('--c', CATS[p.cat]?.[1] || '#555');
   }
-  for (const p of stayPoints()) if (pinnable(p)) pin(p, 'house' + (p.approx ? ' approx' : ''), p.id.endsWith('desk') ? '🔑' : '🏠');
   stayCard();
-  $('#list').innerHTML = items.map(p => {
-    const pinned = pinnable(p);
-    const faved = favs.has(city.id + '/' + p.id), metro = pinned ? nearest(p) : '';
-    return `<li class="card" data-id="${esc(p.id)}" style="--c:${CATS[p.cat]?.[1] || '#555'}">
-      <div class="head"><div><h2>${esc(p.local)}</h2><div class="roman">${esc(p.roman)}</div><strong>${esc(p.name)}</strong></div>
-      <button class="star" data-act="star" aria-label="Favorite" aria-pressed="${faved}">${faved ? '★' : '☆'}</button></div>
-      <div class="tags">${p.day ? `<span>${dayLabel(p.day)}</span>` : ''}${p.maybe ? '<span class="maybe">maybe</span>' : ''}${p.extra ? '<span>extra</span>' : ''}${p.area ? `<span>area${areaOf(p.id)?.properties.approx ? ', outline approximate' : ''}</span>` : ''}
-      ${p.status === 'closed' ? '<span class="closed">closed on your day</span>' : ''}${!pinned ? '<span class="check">no pin, check first</span>' : p.status === 'check' ? '<span class="check">check first</span>' : ''}${p.approx ? '<span class="check">approx</span>' : ''}</div>
-      <p class="li-p">${esc(p.why)}</p>
-      <div class="meta">${esc(p.address)}</div>
-      ${p.statusNote ? `<div class="meta warn">${esc(p.statusNote)}</div>` : ''}
-      ${metro ? `<div class="meta">Ⓜ ${esc(metro)}</div>` : ''}
-      ${p.hours ? `<div class="meta">Hours: ${esc(p.hours)}</div>` : ''}
-      <div class="actions"><button data-act="copy">Copy</button>
-      ${links(pinned && !p.approx ? mapLinks(p) : addressLinks(p))}
-      ${/^https?:/.test(p.source || '') ? `<a class="btn" href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">Source</a>` : ''}</div></li>`;
-  }).join('') || '<li class="card" style="--c:#999">Nothing matches these filters.</li>';
-  syncMap();
+  $('#stay').hidden = !plain;
+  const list = only === 'areas'
+    ? [...shownAreas().map(areaCard), ...items.filter(p => !hide.has(p.id)).map(placeCard)]
+    : items.map(placeCard);
+  $('#list').innerHTML = list.join('') || `<li class="empty">${favOnly ? 'Nothing saved here yet.' : 'Nothing in this category for this city.'}</li>`;
+  sync();
   if (selected) select(selected);
   eatList();
 }
-
+function sync() {
+  if (!map?.getSource('pins')) return;
+  map.getSource('pins').setData(pinData());
+  map.getSource('areas').setData(areaData());
+  map.getSource('area-points').setData(areaPoints());
+}
 function eatList() {
-  const dishes = (city.eat || []).filter(d => !day || d.day === day);
-  $('#eat').hidden = !dishes.length;
+  const dishes = city.eat || [];
+  $('#eat').hidden = !dishes.length || !(only === null || only === 'food');
   $('#eatlist').innerHTML = dishes.map(d => {
     const k = city.id + '/' + d.local;
-    return `<li><label><input type="checkbox" data-k="${esc(k)}" ${eaten.has(k) ? 'checked' : ''}> <b>${esc(d.local)}</b> <i>${esc(d.roman)}</i> · ${esc(d.name)} <small>${d.day ? dayLabel(d.day) : ''}</small></label></li>`;
+    return `<li><label><input type="checkbox" data-k="${esc(k)}" ${eaten.has(k) ? 'checked' : ''}> <span><b>${esc(d.name)}</b> <i>${esc(d.local)}</i>${d.day ? ` <small>${dayLabel(d.day)}</small>` : ''}</span></label></li>`;
   }).join('');
 }
 $('#eat').addEventListener('change', e => {
@@ -266,107 +313,104 @@ $('#panel').addEventListener('click', async e => {
   const el = e.target.closest('[data-id]');
   if (!el || e.target.closest('a')) return;
   const id = el.dataset.id;
-  const p = [...stayPoints(), ...city.places].find(x => x.id === id);
+  const area = cityAreas().find(f => areaKey(f) === id);
+  const p = [...stayPoints(), ...city.places].find(x => x.id === id) || (area && { local: area.properties.local });
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'star') {
-    const k = city.id + '/' + p.id;
+    const k = city.id + '/' + id;
     favs.has(k) ? favs.delete(k) : favs.add(k);
-    save('favs', [...favs]); render();
+    save('favs', [...favs]); chips(); render();
   } else if (act === 'copy') {
     const btn = e.target;
-    const text = id.startsWith('stay-') ? p.address || '' : `${p.local}\n${p.address || ''}`;
+    const text = id.startsWith('stay-') ? p.address || '' : [p.local, p.address].filter(Boolean).join('\n');
     try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
     catch { btn.textContent = 'Copy failed'; }
   } else select(id, 'list');
 });
 
+/* ---------- filter chips ---------- */
 function chips() {
-  const present = [...new Set(city.places.map(p => p.cat))];
-  $('#day').innerHTML = '<option value="">All days</option>' + cityDays(city).map(d =>
-    `<option value="${d}"${d === day ? ' selected' : ''}>${dayLabel(d)}${d === today(city) ? ' (today)' : ''}</option>`).join('');
-  $('#chips').innerHTML = `<button data-c="fav" aria-pressed="${favOnly}">★ Favorites only</button>` +
-    present.map(c => `<button data-c="${c}" aria-pressed="${!off.has(c)}"><span class="dot" style="background:${CATS[c]?.[1]}"></span>${CATS[c]?.[0] || c}</button>`).join('');
+  const hide = outlined();
+  const count = g => city.places.filter(p => groupOf(p.cat) === g && !(g === 'areas' && hide.has(p.id))).length + (g === 'areas' ? cityAreas().length : 0);
+  const chip = (c, on, icon, text, n, color) =>
+    `<button data-c="${c}" aria-pressed="${on}" style="--c:${color}"><span class="ic">${icon}</span>${text}${n === '' ? '' : `<span class="n">${n}</span>`}</button>`;
+  $('#chips').innerHTML = chip('all', !only, '•', 'All', city.places.length, '#16181d')
+    + Object.entries(GROUPS).map(([g, [text, icon, color]]) => chip(g, only === g, icon, text, count(g), color)).join('')
+    + chip('saved', favOnly, '★', 'Saved', [...favs].filter(k => k.startsWith(city.id + '/')).length, '#2f5bea');
 }
 $('#chips').addEventListener('click', e => {
   const c = e.target.closest('button')?.dataset.c;
   if (!c) return;
-  if (c === 'fav') favOnly = !favOnly; else off.has(c) ? off.delete(c) : off.add(c);
-  chips(); render();
+  if (c === 'saved') favOnly = !favOnly;
+  else if (c === 'all') { only = null; favOnly = false; }
+  else only = only === c ? null : c;
+  selected = null; popup?.remove();
+  chips(); render(); fit();
+  $('#panel').scrollTop = 0;
 });
+/* Fit the map to what is shown; the plain city view frames my own picks near the centre. */
 function fit(animate = true) {
-  let pts = city.places.filter(p => pinnable(p) && !p.extra && (!day || p.day === day));
-  if (!pts.length) return map.easeTo({ center: city.center, zoom: city.zoom, padding: pad() });
-  if (!day) pts = [...pts, ...stayPoints().filter(pinnable)];
-  const b = new maplibregl.LngLatBounds();
-  pts.forEach(p => b.extend([p.lng, p.lat]));
+  let pts = pinPlaces().map(p => [p.lng, p.lat]);
+  if (only === 'areas' || (!only && !favOnly)) pts.push(...shownAreas().flatMap(f => [f.properties.bbox.slice(0, 2), f.properties.bbox.slice(2)]));
+  if (!only && !favOnly) {
+    const near = ([ln, la]) => Math.hypot(ln - city.center[0], la - city.center[1]) < 0.09;
+    pts = [...pinPlaces().filter(p => !p.extra).map(p => [p.lng, p.lat]), ...pts.slice(pinPlaces().length)].filter(near);
+    pts.push(...stayPoints().filter(pinnable).map(p => [p.lng, p.lat]));
+  }
   map.setPadding(pad());
-  map.fitBounds(b, { padding: { top: 70, bottom: 30, left: 30, right: 60 }, maxZoom: 14.5, duration: animate ? 500 : 0 });
+  if (!pts.length) return map.easeTo({ center: city.center, zoom: city.zoom });
+  const b = new maplibregl.LngLatBounds();
+  pts.forEach(p => b.extend(p));
+  const cam = map.cameraForBounds(b, { padding: { top: 24, bottom: 24, left: 24, right: 56 }, maxZoom: 15 });
+  if (!cam) return;
+  // the plain city view never zooms out so far that the neighbourhood names vanish
+  if (!only && !favOnly) cam.zoom = Math.max(cam.zoom, 11.3);
+  map.easeTo({ ...cam, duration: animate ? 500 : 0 });
 }
-$('#day').onchange = e => { day = e.target.value; render(); fit(); };
 
-/* ---------- city ---------- */
-/* ---------- areas: outlines in place of pins ---------- */
-let areasFC = { type: 'FeatureCollection', features: [] };
-const EMPTY = { type: 'FeatureCollection', features: [] };
-const areaOf = id => areasFC.features.find(f => f.properties.city === city.id && f.properties.id === id && !f.properties.label && !f.properties.zone);
-const areaData = () => ({ type: 'FeatureCollection', features: areasFC.features.filter(f => f.properties.city === city.id && !f.properties.zone) });
-const shownIds = () => ['literal', visible().map(p => p.id)];
-const areaFilter = kind => ['all', ['==', ['geometry-type'], kind], ['!', ['has', 'zone']], ['in', ['get', 'id'], shownIds()]];
-const AREA_LAYERS = { 'area-fill': 'Polygon', 'area-line': 'Polygon', 'area-street': 'LineString', 'area-name': 'Point' };
-/* Invisible boxes under the pins, so no label is drawn beneath one. */
-const pinData = () => ({ type: 'FeatureCollection', features: [...visible().filter(p => !p.extra && !areaOf(p.id)), ...stayPoints()].filter(pinnable)
-  .map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })) });
-function syncMap() {
-  if (!map?.getLayer('area-fill')) return;
-  for (const [id, kind] of Object.entries(AREA_LAYERS)) map.setFilter(id, areaFilter(kind));
-  map.getSource('pins').setData(pinData());
-  map.getSource('extras').setData(extraData());
-}
-const extraData = () => ({ type: 'FeatureCollection', features: visible().filter(p => p.extra && pinnable(p))
-  .map(p => ({ type: 'Feature', properties: { id: p.id, name: p.local, color: CATS[p.cat]?.[1] || '#555' }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } })) });
-
-/* ---------- map style: three levels of detail ----------
-   city (< 12.5): water, parks, major roads, metro lines, district names, pins
-   district (12.5 - 15): secondary streets, neighborhoods, stations
-   walking (15 +): every street and path with names, buildings, stairs, exits, landmarks */
-const DISTRICT = 12.5, WALK = 15;
-const twoLine = (local, en, has) => ['case', has,
-  ['format', local, {}, '\n', {}, en, { 'font-scale': 0.82 }],
-  ['format', local, {}]];
+/* ---------- map style ----------
+   Muted base; areas and pins carry the colour. Station names and street names only close in. */
 let tileName;
-/* Hong Kong's "name" holds Chinese and English together, so it has its own local field. */
 function setTileName(field = 'name') {
-  const local = ['coalesce', ['get', field], ['get', 'name'], ['get', 'name:en']];
-  tileName = twoLine(local, ['get', 'name:en'], ['all', ['has', 'name:en'], ['!=', ['get', 'name:en'], local]]);
+  tileName = ['coalesce', ['get', 'name:en'], ['get', field], ['get', 'name']];
 }
-const ownName = key => twoLine(['get', key], ['get', 'en'], ['all', ['!=', ['get', 'en'], ''], ['!=', ['get', 'en'], ['get', key]]]);
+const bilingual = (en, local) => ['case', ['all', ['!=', ['coalesce', ['get', en], ''], ''], ['!=', ['get', en], ['get', local]]],
+  ['format', ['get', en], {}, '\n', {}, ['get', local], { 'font-scale': 0.75 }], ['format', ['get', local], {}]];
 const label = (color, extra = {}) => ({ 'text-color': color, 'text-halo-color': '#fff', 'text-halo-width': 1.6, ...extra });
 
+/* Pull every base-map colour toward a light grey of the same brightness. */
+function mute(v) {
+  if (Array.isArray(v)) return v.map(mute);
+  if (typeof v !== 'string') return v;
+  let c, alpha = 1, m;
+  if ((m = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i))) {
+    const h = m[1].length === 3 ? [...m[1]].map(x => x + x).join('') : m[1];
+    c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+  } else if ((m = v.match(/^rgba?\(([^)]+)\)$/))) {
+    const n = m[1].split(',').map(Number);
+    c = n.slice(0, 3); alpha = n[3] ?? 1;
+  } else return v;
+  const grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  const out = c.map(x => Math.round((x * 0.45 + grey * 0.55) * 0.8 + 255 * 0.2));
+  return `rgba(${out.join(',')},${alpha})`;
+}
 function detail(basemap) {
   const out = [];
   for (const l of basemap) {
     if (l.type === 'symbol') continue;
     let z = null;
-    if (l['source-layer'] === 'buildings') z = WALK;
+    if (l['source-layer'] === 'buildings') z = 15;
     else if (l.id.startsWith('roads_')) {
-      if (/minor_service|other/.test(l.id)) z = WALK;
+      if (/minor_service|other/.test(l.id)) z = 15;
       else if (/minor/.test(l.id)) z = 14;
       else if (/link/.test(l.id)) z = 13;
-      else if (/major/.test(l.id)) z = DISTRICT;
+      else if (/major/.test(l.id)) z = 12;
     }
-    if (l['source-layer'] === 'buildings') l.paint = { ...l.paint, 'fill-color': '#c9c2b6', 'fill-opacity': 0.75 };
-    if (l.id === 'roads_highway') l.paint = { ...l.paint, 'line-color': ['step', ['zoom'], '#a89d8a', DISTRICT, '#fff'] };
-    out.push(z ? { ...l, minzoom: Math.max(z, l.minzoom || 0) } : l);
-    if (l.id === 'roads_major') out.push({ id: 'roads_primary_far', type: 'line', source: l.source, 'source-layer': 'roads', maxzoom: DISTRICT,
-      filter: ['all', ['==', ['get', 'kind'], 'major_road'], ['in', ['get', 'kind_detail'], ['literal', ['trunk', 'primary']]]],
-      paint: { 'line-color': '#a89d8a', 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.7, 12.5, 2] } });
+    const paint = Object.fromEntries(Object.entries(l.paint || {}).map(([k, v]) => [k, /color/.test(k) ? mute(v) : v]));
+    out.push({ ...l, paint, ...(z ? { minzoom: Math.max(z, l.minzoom || 0) } : {}) });
   }
-  out.push({ id: 'steps', type: 'line', source: 'protomaps', 'source-layer': 'roads', minzoom: WALK, filter: ['==', ['get', 'kind_detail'], 'steps'],
-    paint: { 'line-color': '#8a7a66', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 3, 18, 9], 'line-dasharray': [0.25, 0.25] } });
   return out;
 }
-
-/* ---------- nearby places from OpenStreetMap (in the map tiles): context, not picks ---------- */
 const POI = { /* icon: [tile kinds, colour] ; earlier groups win a crowded spot */
   sight: [['attraction', 'museum', 'gallery', 'monument', 'memorial', 'viewpoint', 'artwork', 'archaeological_site', 'place_of_worship', 'park', 'university', 'library', 'townhall', 'stadium'], '#5f8f66'],
   music: [['music_venue', 'nightclub', 'theatre', 'arts_centre', 'cinema'], '#6e7fb0'],
@@ -392,93 +436,118 @@ function poiIcon(kind) {
   g.fillStyle = '#fff'; g.fill(new Path2D(POI_GLYPH[kind]));
   return g.getImageData(0, 0, 32, 32);
 }
-function poiLayers(id) {
+/* Places from the map data, faint and only at street level. */
+function poiLayer(id) {
   const groups = Object.entries(POI);
   const kinds = groups.flatMap(([, [list]]) => list);
-  const picks = [city, ...cities].find(c => c.id === id).places.map(p => p.local);
-  const outlines = { type: 'FeatureCollection', features: areasFC.features.filter(f => f.properties.city === id && /Polygon/.test(f.geometry.type)) };
-  const inside = outlines.features.length ? ['within', outlines] : false;
-  const layer = (name, minzoom, where, padding) => ({ id: name, type: 'symbol', source: 'protomaps', 'source-layer': 'pois', minzoom,
-    filter: ['all', ['has', 'name'], ['in', ['get', 'kind'], ['literal', kinds]], ['!', ['in', ['get', 'name'], ['literal', picks]]], where],
+  const mine = city.places.map(p => p.local);
+  return { id: 'poi', type: 'symbol', source: 'protomaps', 'source-layer': 'pois', minzoom: 16.5,
+    filter: ['all', ['has', 'name'], ['in', ['get', 'kind'], ['literal', kinds]], ['!', ['in', ['get', 'name'], ['literal', mine]]]],
     layout: {
-      'icon-image': ['match', ['get', 'kind'], ...groups.flatMap(([k, [list]]) => [list, 'poi-' + k]), 'poi-sight'], 'icon-size': 0.9, 'icon-padding': padding,
-      'symbol-sort-key': ['match', ['get', 'kind'], ...groups.flatMap(([, [list]], i) => [list, i]), 9],
-      'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 8, 'text-padding': padding,
-      'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.9, 'text-justify': 'auto'
+      'icon-image': ['match', ['get', 'kind'], ...groups.flatMap(([k, [list]]) => [list, 'poi-' + k]), 'poi-sight'], 'icon-size': 0.8, 'icon-padding': 12,
+      'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 8, 'text-optional': true,
+      'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.9
     },
-    paint: label('#726c64', { 'text-halo-width': 1.2, 'icon-opacity': 0.75 }) });
-  return [layer('poi-out', 16, ['!', inside], 16), ...(inside ? [layer('poi-in', 15, inside, 3)] : [])];
+    paint: label('#8a857e', { 'icon-opacity': 0.45 }) };
+}
+
+/* A round pin in the group's colour with its icon. */
+function pinImage(key) {
+  const top = key.endsWith('-top');
+  const [, icon, color] = GROUPS[key.replace('-top', '')];
+  const c = document.createElement('canvas');
+  c.width = c.height = 72;
+  const g = c.getContext('2d');
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 6; g.shadowOffsetY = 2;
+  g.fillStyle = top ? '#ffc400' : '#fff'; g.beginPath(); g.arc(36, 36, 31, 0, 7); g.fill();
+  g.shadowColor = 'transparent';
+  g.fillStyle = color; g.beginPath(); g.arc(36, 36, 26, 0, 7); g.fill();
+  g.font = '28px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(icon, 36, 38);
+  if (top) { /* gold rim and star badge */
+    g.fillStyle = '#16181d'; g.beginPath(); g.arc(56, 16, 14, 0, 7); g.fill();
+    g.fillStyle = '#ffc400'; g.font = '20px sans-serif'; g.fillText('★', 56, 17);
+  }
+  return g.getImageData(0, 0, 72, 72);
 }
 
 function mapStyle(id, basemap) {
-  setTileName(cities.find(c => c.id === id).tileName);
+  setTileName(city.tileName);
   const vis = { visibility: $('#metro').checked ? 'visible' : 'none' };
-  const isLine = ['==', ['geometry-type'], 'LineString'];
-  const NIGHT = '#c2185b', DAY = '#1d4ed8';
-  const tone = ['case', ['get', 'night'], NIGHT, DAY];
-  const areaNames = areasFC.features.filter(f => f.properties.city === id).map(f => f.properties.local).filter(Boolean); // street zones have none
-  const roadName = (layerId, minzoom, filter, size, color) => ({ id: layerId, type: 'symbol', source: 'protomaps', 'source-layer': 'roads', minzoom,
-    filter: ['all', ['has', 'name'], filter],
-    layout: { 'symbol-placement': 'line', 'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'symbol-spacing': 300, 'text-padding': 4 },
-    paint: label(color) });
+  const kindColor = ['match', ['get', 'kind'], 'night', KINDS.night[1], KINDS.cool[1]];
   const kindIn = (key, list) => ['in', ['get', key], ['literal', list]];
+  const roadName = (layerId, minzoom, filter, size) => ({ id: layerId, type: 'symbol', source: 'protomaps', 'source-layer': 'roads', minzoom,
+    filter: ['all', ['has', 'name'], filter],
+    layout: { 'symbol-placement': 'line', 'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'symbol-spacing': 350, 'text-padding': 4 },
+    paint: label('#7d7d7d') });
   return {
     version: 8,
     glyphs: abs('./') + 'fonts/{fontstack}/{range}.pbf',
     sources: {
       protomaps: { type: 'vector', url: 'pmtiles://' + id }, metro: { type: 'geojson', data: metroFC || EMPTY },
-      areas: { type: 'geojson', data: areaData() }, pins: { type: 'geojson', data: pinData() },
-      extras: { type: 'geojson', data: extraData() }
+      areas: { type: 'geojson', data: areaData() }, 'area-points': { type: 'geojson', data: areaPoints() },
+      pins: { type: 'geojson', data: pinData(), cluster: true, clusterMaxZoom: 12, clusterRadius: 34, clusterProperties: { best: ['max', ['get', 'pick']] } },
+      sel: { type: 'geojson', data: EMPTY }
     },
     layers: [...detail(basemap),
-      { id: 'area-fill', type: 'fill', source: 'areas', filter: areaFilter('Polygon'), paint: { 'fill-color': tone, 'fill-opacity': 0.1 } },
-      { id: 'area-line', type: 'line', source: 'areas', filter: areaFilter('Polygon'), layout: { 'line-join': 'round' },
-        paint: { 'line-color': tone, 'line-width': 6, 'line-blur': 4, 'line-opacity': 0.65 } },
-      { id: 'area-street', type: 'line', source: 'areas', filter: areaFilter('LineString'), layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': tone, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 17, 22], 'line-blur': 3, 'line-opacity': 0.4 } },
-      { id: 'area-sel', type: 'line', source: 'areas', filter: ['==', ['get', 'id'], selected || ''], layout: { 'line-join': 'round' },
-        paint: { 'line-color': '#f0b400', 'line-width': 4 } },
-      { id: 'metro-line', type: 'line', source: 'metro', filter: isLine, layout: { ...vis, 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.5, 15, 5] } },
-
-      ...poiLayers(id),
-      { id: 'water-name', type: 'symbol', source: 'protomaps', 'source-layer': 'water', filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'name']],
-        layout: { 'text-field': tileName, 'text-font': ['Noto Sans Italic'], 'text-size': 12 }, paint: label('#2b6c8f') },
-      roadName('name-alley', WALK, kindIn('kind', ['minor_road', 'path']), 11, '#6b6b6b'),
-      roadName('name-street', 13, kindIn('kind_detail', ['secondary', 'tertiary']), 11.5, '#555'),
-      roadName('name-major', 13, kindIn('kind_detail', ['trunk', 'primary', 'motorway']), 12, '#444'),
-      { id: 'exit-box', type: 'circle', source: 'metro', filter: ['has', 'exit'], minzoom: WALK, layout: vis,
-        paint: { 'circle-color': '#ffd43b', 'circle-radius': 8, 'circle-stroke-color': '#5c4a00', 'circle-stroke-width': 1 } },
-      { id: 'exit-number', type: 'symbol', source: 'metro', filter: ['has', 'exit'], minzoom: WALK,
-        layout: { ...vis, 'text-field': ['get', 'exit'], 'text-font': ['Noto Sans Medium'], 'text-size': 10, 'text-allow-overlap': true },
-        paint: { 'text-color': '#1a1a1a' } },
-      { id: 'metro-station', type: 'circle', source: 'metro', filter: ['has', 'name'], minzoom: DISTRICT, layout: vis,
-        paint: { 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 2,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12.5, 3, 15, 6] } },
-      { id: 'hood-name', type: 'symbol', source: 'protomaps', 'source-layer': 'places', minzoom: DISTRICT, maxzoom: 17,
-        filter: ['all', kindIn('kind', ['macrohood', 'neighbourhood']), ['!', kindIn('name', areaNames)]],
-        layout: { 'text-field': tileName, 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-padding': 8 }, paint: label('#7a6a58') },
-      { id: 'district-name', type: 'symbol', source: 'metro', filter: ['has', 'district'], maxzoom: DISTRICT,
-        layout: { 'text-field': ownName('district'), 'text-font': ['Noto Sans Medium'], 'text-size': 14, 'text-padding': 6 }, paint: label('#555') },
-      { id: 'metro-name', type: 'symbol', source: 'metro', filter: ['has', 'name'], minzoom: DISTRICT,
-        layout: { ...vis, 'text-field': ownName('name'), 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.8 },
+      { id: 'area-fill', type: 'fill', source: 'areas', paint: { 'fill-color': kindColor, 'fill-opacity': 0.22 } },
+      { id: 'area-line', type: 'line', source: 'areas', layout: { 'line-join': 'round' }, paint: { 'line-color': kindColor, 'line-width': 1.5, 'line-opacity': 0.7 } },
+      { id: 'area-sel', type: 'line', source: 'areas', filter: ['==', ['get', 'id'], ''], layout: { 'line-join': 'round' }, paint: { 'line-color': '#2f5bea', 'line-width': 3.5 } },
+      { id: 'metro-line', type: 'line', source: 'metro', filter: ['==', ['geometry-type'], 'LineString'], layout: { ...vis, 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 12, 1.1, 16, 3.5],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.25, 13, 0.4, 16, 0.65] } },
+      poiLayer(id),
+      { id: 'water-name', type: 'symbol', source: 'protomaps', 'source-layer': 'water', minzoom: 12, filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'name']],
+        layout: { 'text-field': tileName, 'text-font': ['Noto Sans Italic'], 'text-size': 11 }, paint: label('#6d8fa3') },
+      roadName('name-alley', 16, kindIn('kind', ['minor_road', 'path']), 11),
+      roadName('name-street', 14.5, kindIn('kind_detail', ['secondary', 'tertiary']), 11),
+      roadName('name-major', 13.5, kindIn('kind_detail', ['trunk', 'primary', 'motorway']), 11),
+      { id: 'exit-box', type: 'circle', source: 'metro', filter: ['has', 'exit'], minzoom: 16.5, layout: vis,
+        paint: { 'circle-color': '#ffe066', 'circle-radius': 8 } },
+      { id: 'exit-number', type: 'symbol', source: 'metro', filter: ['has', 'exit'], minzoom: 16.5,
+        layout: { ...vis, 'text-field': ['get', 'exit'], 'text-font': ['Noto Sans Medium'], 'text-size': 10 }, paint: { 'text-color': '#1a1a1a' } },
+      { id: 'metro-station', type: 'circle', source: 'metro', filter: ['has', 'name'], minzoom: 14, layout: vis,
+        paint: { 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-radius': 4 } },
+      /* later symbol layers are placed first, so station names give way to area names and pins */
+      { id: 'metro-name', type: 'symbol', source: 'metro', filter: ['has', 'name'], minzoom: 15,
+        layout: { ...vis, 'text-field': bilingual('en', 'name'), 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-padding': 6,
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.8 },
         paint: label(['get', 'color']) },
-      { id: 'area-name', type: 'symbol', source: 'areas', filter: areaFilter('Point'),
-        layout: { 'text-field': ownName('local'), 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12, 15, 16],
-          'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.4 },
-        paint: label(tone, { 'text-halo-width': 2 }) },
-      { id: 'extra-sel', type: 'circle', source: 'extras', filter: ['==', ['get', 'id'], ''],
-        paint: { 'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#111', 'circle-stroke-width': 2.5 } },
-      { id: 'extra-dot', type: 'circle', source: 'extras',
-        paint: { 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3.5, 13, 5.5, 16, 8] } },
-      { id: 'extra-name', type: 'symbol', source: 'extras', minzoom: 13.5,
-        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 11.5, 'text-padding': 4,
-          'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.9 },
-        paint: { 'text-color': '#222', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
-      { id: 'pin-block', type: 'symbol', source: 'pins', layout: { 'icon-image': 'blank', 'icon-allow-overlap': true } }
+      { id: 'area-name', type: 'symbol', source: 'area-points', minzoom: 9.5,
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 11.5, 15, 15],
+          'text-max-width': 8, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.6 },
+        paint: label(kindColor, { 'text-halo-width': 2 }) },
+      { id: 'sel-ring', type: 'circle', source: 'sel', paint: { 'circle-radius': 22, 'circle-color': 'rgba(47,91,234,.22)', 'circle-stroke-color': '#2f5bea', 'circle-stroke-width': 2.5 } },
+      { id: 'cluster', type: 'circle', source: 'pins', filter: ['has', 'point_count'],
+        paint: { 'circle-color': '#16181d', 'circle-stroke-color': ['case', ['>=', ['get', 'best'], 2], '#ffc400', '#fff'], 'circle-stroke-width': ['case', ['>=', ['get', 'best'], 2], 3, 2], 'circle-radius': ['step', ['get', 'point_count'], 14, 8, 17, 20, 20] } },
+      { id: 'cluster-count', type: 'symbol', source: 'pins', filter: ['has', 'point_count'],
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-allow-overlap': true },
+        paint: { 'text-color': '#fff' } },
+      { id: 'pin', type: 'symbol', source: 'pins', filter: ['!', ['has', 'point_count']],
+        layout: { 'icon-image': ['concat', 'pin-', ['get', 'icon']], 'icon-size': ['match', ['get', 'pick'], 2, 1.12, 1, 1, 0.74],
+          'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'pick'] } },
+      { id: 'pin-name', type: 'symbol', source: 'pins', filter: ['!', ['has', 'point_count']], minzoom: 14.5,
+        layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 11.5, 'text-max-width': 9,
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.4, 'symbol-sort-key': ['-', 2, ['get', 'pick']] },
+        paint: label('#16181d') }
     ]
   };
+}
+/* A 44px square around the tap: pins first, then clusters, then outlines. */
+async function mapTap(e) {
+  if (e.originalEvent.target.closest?.('.maplibregl-marker')) return;
+  const { x, y } = e.point, box = [[x - 22, y - 22], [x + 22, y + 22]];
+  const near = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - x, q.y - y); };
+  const hits = map.queryRenderedFeatures(box, { layers: ['pin', 'cluster'] }).sort((a, b) => near(a) - near(b));
+  const hit = hits[0];
+  if (hit?.properties.cluster) {
+    const zoom = await map.getSource('pins').getClusterExpansionZoom(hit.properties.cluster_id);
+    return map.easeTo({ center: hit.geometry.coordinates, zoom: zoom + 0.5 });
+  }
+  if (hit) return select(hit.properties.id, 'map');
+  const area = map.queryRenderedFeatures(e.point, { layers: ['area-fill'] })[0];
+  if (area) return select(areaKey(cityAreas().find(f => f.properties.id === area.properties.id)), 'map');
+  popup?.remove();
 }
 $('#metro').onchange = e => {
   for (const id of ['metro-line', 'metro-station', 'metro-name', 'exit-box', 'exit-number'])
@@ -528,8 +597,7 @@ $('#download').onclick = async () => {
 async function showCity(id) {
   city = cities.find(c => c.id === id) || cities[0];
   save('city', city.id);
-  selected = null; off = new Set();
-  day = cityDays(city).includes(today(city)) ? today(city) : '';
+  selected = null; only = null; favOnly = false;
   for (const b of $('#tabs').children) b.setAttribute('aria-pressed', b.dataset.id === city.id);
   const hit = await cached(tileUrl(city.id));
   if (hit) blobs[city.id] = await hit.blob();
@@ -537,34 +605,28 @@ async function showCity(id) {
   try { metroFC = await ((await cached(metroUrl(city.id))) || await fetch(metroUrl(city.id))).json(); }
   catch { metroFC = null; }
   const basemap = await (await fetch('vendor/basemap-layers.json')).json();
-  areasFC = await (await fetch('areas.json')).json();
+  areas = (await (await fetch('areas.json')).json()).features;
+  popup?.remove(); popup = null;
   map?.remove();
   markers = new Map();
   const [w, s, e, n] = city.bounds;
   map = new maplibregl.Map({
     container: 'map', style: mapStyle(city.id, basemap), center: city.center, zoom: city.zoom,
-    maxBounds: [[w - 0.15, s - 0.15], [e + 0.15, n + 0.15]], maxZoom: 18, attributionControl: false,
+    maxBounds: [[w - 0.3, s - 0.3], [e + 0.3, n + 0.3]], maxZoom: 18, attributionControl: false,
     localIdeographFontFamily: "'PingFang SC','Apple SD Gothic Neo',sans-serif", dragRotate: false
   });
   map.touchZoomRotate.disableRotation();
   map.on('styleimagemissing', e => {
     if (map.hasImage(e.id)) return;
-    if (e.id === 'blank') map.addImage('blank', { width: 34, height: 34, data: new Uint8Array(34 * 34 * 4) });
+    if (e.id.startsWith('pin-')) map.addImage(e.id, pinImage(e.id.slice(4)), { pixelRatio: 2 });
     else if (e.id.startsWith('poi-')) map.addImage(e.id, poiIcon(e.id.slice(4)), { pixelRatio: 2 });
   });
-  map.on('click', e => {
-    if (e.originalEvent.target.closest?.('.maplibregl-marker')) return;
-    const { x, y } = e.point;
-    const hit = map.queryRenderedFeatures([[x - 12, y - 12], [x + 12, y + 12]], { layers: ['extra-dot', 'extra-name'] })[0]
-      || map.queryRenderedFeatures(e.point, { layers: ['area-fill', 'area-street'] })[0];
-    if (hit) select(hit.properties.id, 'pin');
-  });
-  map.setPadding(pad());
+  map.on('click', mapTap);
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'top-right');
   $('#panel').scrollTop = 0;
-  chips(); render(); layout(); offlineStatus(); stayButtons();
-  fit(false);
+  chips(); layout(); render(); offlineStatus(); stayButtons();
+  map.once('load', () => { sync(); fit(false); });
 }
 
 /* ---------- stays (kept only on this device) ---------- */
@@ -595,7 +657,7 @@ $('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays');
   }
   if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) $('#hint').hidden = false;
   cities = (await (await fetch('places.json')).json()).cities.filter(c => c.mb); // only cities that are built
-  $('#tabs').innerHTML = cities.map(c => `<button data-id="${c.id}">${esc(c.name)} ${esc(c.local)}</button>`).join('');
+  $('#tabs').innerHTML = cities.map(c => `<button data-id="${c.id}">${esc(c.name)}</button>`).join('');
   $('#tabs').onclick = e => { const id = e.target.closest('button')?.dataset.id; if (id) showCity(id); };
   // open the city I am in today, else the last one used
   const here = cities.filter(c => cityDays(c).includes(today(c))).map(c => c.id);
