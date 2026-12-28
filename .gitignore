@@ -1,0 +1,8 @@
+# private: never commit
+trip.md
+bookings.md
+stays.json
+*.xlsx
+*.pdf
+.DS_Store
+.claude/

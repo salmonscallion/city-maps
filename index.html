@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>City maps</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="City maps">
+<meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <nav id="tabs" aria-label="City"></nav>
+  <div id="chips" aria-label="Filters"></div>
+</header>
+<main>
+  <div id="mapwrap">
+    <div id="map"></div>
+    <label id="metrotoggle"><input type="checkbox" id="metro" checked> Metro</label>
+  </div>
+  <section id="panel">
+    <div id="tools">
+      <button id="download">Download city</button>
+      <button id="import">Import my stays</button>
+      <button id="clearstays" hidden>Remove stays</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="status" role="status"></p>
+    <p id="hint" hidden>On iPhone, first tap Share, then <b>Add to Home Screen</b>. Download and import inside that app: it keeps its own storage, separate from Safari.</p>
+    <ul id="list"></ul>
+    <p id="credit">Map data © OpenStreetMap contributors. Basemap by Protomaps.</p>
+  </section>
+</main>
+<div id="driver" hidden>
+  <button id="driverclose">Close</button>
+  <p id="dphrase"></p>
+  <h1 id="dname"></h1>
+  <p id="daddr"></p>
+  <p id="dmetro"></p>
+</div>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/pmtiles.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

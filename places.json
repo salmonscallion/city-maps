@@ -1,0 +1,19 @@
+{
+ "cities": [
+  {
+   "id": "beijing", "name": "Beijing", "local": "北京",
+   "center": [116.398, 39.915], "zoom": 11.3, "bounds": [116.18, 39.76, 116.62, 40.08],
+   "maps": ["amap", "apple"], "driverPhrase": "师傅，请带我去这里", "mb": 22,
+   "places": [
+    {"id":"siji-minfu","cat":"food","local":"四季民福烤鸭店（故宫店）","roman":"Sìjì Mínfú Kǎoyā Diàn","name":"Siji Minfu Roast Duck","why":"Peking duck beside the Forbidden City's east gate. Expect to queue.","address":"北京市东城区南池子大街11号","hours":"10:30–21:30","lat":39.913265,"lng":116.396581,"osm":"way/419838199","source":"https://my.trip.com/travel-guide/foods/beijing-1-restaurant/Siji%20Minfu%20Roast%20Duck%20(Gugong)-25079814","check":false},
+    {"id":"huguosi","cat":"food","local":"护国寺小吃（总店）","roman":"Hùguósì Xiǎochī","name":"Huguosi Snacks, main shop","why":"Old Beijing snacks in one cheap canteen: 豆汁, 豌豆黄, 艾窝窝.","address":"北京市西城区护国寺街93号","hours":"06:30–20:30","lat":39.933689,"lng":116.368655,"osm":"node/6594346466","source":"https://www.visitbeijing.com.cn/article/4NkIqms7yPY","check":true},
+    {"id":"great-leap","cat":"bars","local":"大跃啤酒（豆角胡同店）","roman":"Dàyuè Píjiǔ","name":"Great Leap Brewing","why":"Beijing's first craft brewery, in a hutong courtyard.","address":"北京市东城区豆角胡同6号","hours":"Afternoon to late; listings disagree","lat":39.936088,"lng":116.393185,"osm":"node/4594010292","source":"https://m.dianping.com/shop/4685626","check":false},
+    {"id":"school-bar","cat":"music","local":"SCHOOL学校酒吧","roman":"Xuéxiào Jiǔbā","name":"School Bar","why":"Small, loud rock and punk room on Wudaoying hutong.","address":"北京市东城区五道营胡同53号院","hours":"Show nights; see the board at the door","lat":39.947052,"lng":116.406956,"osm":"node/5468196621","source":"https://www.showstart.com/venue/3470","check":true},
+    {"id":"gulou-vintage","cat":"vintage","local":"鼓楼东大街古着店","roman":"Gǔlóu Dōng Dàjiē","name":"Gulou East Street vintage shops","why":"A walkable run of secondhand clothing shops. Shops change often.","address":"北京市东城区鼓楼东大街","hours":"Mostly afternoons and evenings","lat":39.939446,"lng":116.395860,"osm":"way/25091600","source":"https://www.visitbeijing.com.cn/article/4EPF2Zy4U4Y","check":true},
+    {"id":"panjiayuan","cat":"markets","local":"潘家园旧货市场","roman":"Pānjiāyuán Jiùhuò Shìchǎng","name":"Panjiayuan Antique Market","why":"Huge flea and antiques market; haggle hard.","address":"北京市朝阳区华威里18号","hours":"Daily; night market Wed & Fri 11:00–23:00, Sat 14:00–23:00","lat":39.873921,"lng":116.452188,"osm":"way/25053110","source":"https://www.visitbeijing.com.cn/article/4U7zOuCh6s4","check":false},
+    {"id":"temple-of-heaven","cat":"culture","local":"天坛公园","roman":"Tiāntán Gōngyuán","name":"Temple of Heaven","why":"Ming altar complex; come early to watch locals dance, sing and play cards.","address":"北京市东城区天坛公园东门","hours":"Park about 06:00–22:00; halls closed Mondays","lat":39.879907,"lng":116.402872,"osm":"way/24824550","source":"https://english.beijing.gov.cn/specials/parktours/informationvisitors/focus/202609/t20260904_4850656.html","check":false},
+    {"id":"jingshan","cat":"sights","local":"景山公园","roman":"Jǐngshān Gōngyuán","name":"Jingshan Park","why":"The classic view down over the Forbidden City, best near sunset.","address":"北京市西城区景山西街44号","hours":"Winter hours not confirmed","lat":39.924459,"lng":116.390397,"osm":"way/29201967","source":"https://bj.bendibao.com/news/2022829/324772.shtm","check":false}
+   ]
+  }
+ ]
+}
