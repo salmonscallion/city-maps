@@ -93,4 +93,11 @@ h3{font-size:13px;margin:12px 0 0;color:var(--soft);font-weight:600}
 .maplibregl-popup-content b{display:block}
 .maplibregl-popup-content span{font-size:12px;font-weight:600}
 .maplibregl-popup-content p{margin:4px 0 0}
-.top{display:inline-block;font-size:11px;font-weight:700;background:#ffc400;color:#16181d;border-radius:6px;padding:1px 6px;margin-bottom:3px}
+.top{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;background:var(--ink);color:#fff;border-radius:6px;padding:1px 6px;margin-bottom:3px}
+.i{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
+.ic{display:inline-grid;place-items:center}
+.top .i{fill:currentColor}
+.star .i{width:22px;height:22px}
+.star[aria-pressed=true] .i{fill:currentColor}
+.house{color:#fff}
+.house.approx{color:var(--ink)}

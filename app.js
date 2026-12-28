@@ -1,15 +1,34 @@
 'use strict';
+/* Line icons from Lucide (lucide.dev, ISC licence), stored inline as path data. */
+const ICONS = {
+ "utensils": "M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7",
+ "martini": "M12 12 4.207 4.207A.707.707 0 0 1 4.707 3h14.586a.707.707 0 0 1 .5 1.207zM12 12v10M7 22h10",
+ "music": "M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M3 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+ "shirt": "M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23",
+ "camera": "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4zM9 13a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+ "disc": "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M6 12c0-1.7.7-3.2 1.8-4.2M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M18 12c0 1.7-.7 3.2-1.8 4.2",
+ "bag": "M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z",
+ "landmark": "M10 18v-7M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7M18 18v-7M3 22h18M6 18v-7",
+ "map": "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0zM15 5.764v15M9 3.236v15",
+ "star": "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z",
+ "bed": "M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M12 4v6M2 18h20",
+ "key": "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4zM16 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0",
+ "sparkles": "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+ "moon": "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+};
+const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
 /* Filter groups: each chip, its pin colour and icon, and the place categories it covers. */
 const GROUPS = {
-  food: ['Food', '🍜', '#e8590c', ['food']],
-  nightlife: ['Nightlife', '🍸', '#9c36b5', ['bars', 'nightlife']],
-  music: ['Live music', '🎵', '#1864ab', ['music']],
-  vintage: ['Vintage & thrift', '👕', '#0b7285', ['vintage', 'shop']],
-  camera: ['Cameras', '📷', '#343a40', ['camera']],
-  records: ['Records & books', '📚', '#8b4a2b', ['records']],
-  markets: ['Markets', '🛍️', '#c27700', ['markets']],
-  culture: ['Culture', '🏛️', '#2b8a3e', ['culture', 'museum', 'sights', 'daytrip', 'hotspring']],
-  areas: ['Areas', '🗺️', '#3b5bdb', ['neighborhood']]
+  food: ['Food', 'utensils', '#e8590c', ['food']],
+  nightlife: ['Nightlife', 'martini', '#9c36b5', ['bars', 'nightlife']],
+  music: ['Live music', 'music', '#1864ab', ['music']],
+  vintage: ['Vintage & thrift', 'shirt', '#0b7285', ['vintage', 'shop']],
+  camera: ['Cameras', 'camera', '#343a40', ['camera']],
+  records: ['Records & books', 'disc', '#8b4a2b', ['records']],
+  markets: ['Markets', 'bag', '#c27700', ['markets']],
+  culture: ['Culture', 'landmark', '#2b8a3e', ['culture', 'museum', 'sights', 'daytrip', 'hotspring']],
+  areas: ['Areas', 'map', '#3b5bdb', ['neighborhood']]
 };
 const groupOf = cat => Object.keys(GROUPS).find(g => GROUPS[g][3].includes(cat)) || 'culture';
 const KINDS = { cool: ['Cool area', '#0c8577'], night: ['Nightlife area', '#a61e8c'] };
@@ -205,10 +224,10 @@ $('#grip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key ===
 /* ---------- list ---------- */
 const same = (x, y) => String(x).toLowerCase().replace(/\s/g, '') === String(y).toLowerCase().replace(/\s/g, '');
 const metroLine = p => { const m = pinnable(p) ? nearest(p) : ''; return m ? `<div class="metro">Ⓜ ${esc(m)}</div>` : ''; };
-const star = id => `<button class="star" data-act="star" aria-label="Save" aria-pressed="${faved(id)}">${faved(id) ? '★' : '☆'}</button>`;
-function cardHTML({ id, color, icon, name, local, why, at, links: l, note, warn, top }) {
+const star = id => `<button class="star" data-act="star" aria-label="Save" aria-pressed="${faved(id)}">${icon('star')}</button>`;
+function cardHTML({ id, color, icon: ic, name, local, why, at, links: l, note, warn, top }) {
   return `<li class="card" data-id="${esc(id)}" style="--c:${color}">
-    <div class="head"><span class="ic">${icon}</span><div class="who">${top ? '<span class="top">★ Top pick</span>' : ''}<h2>${esc(name)}</h2>${same(name, local) ? '' : `<div class="local">${esc(local)}</div>`}</div>${star(id)}</div>
+    <div class="head"><span class="ic">${icon(ic)}</span><div class="who">${top ? `<span class="top">${icon('star')}Top pick</span>` : ''}<h2>${esc(name)}</h2>${same(name, local) ? '' : `<div class="local">${esc(local)}</div>`}</div>${star(id)}</div>
     <p class="why">${esc(why)}</p>${metroLine(at)}
     <div class="actions">${links(l)}<button data-act="copy">Copy name</button></div>
     ${warn ? `<div class="warnline">${esc(warn)}</div>` : ''}
@@ -227,7 +246,7 @@ function placeCard(p) {
 }
 function areaCard(f) {
   const q = f.properties, [lng, lat] = q.centre, at = { lat, lng, local: q.local };
-  return cardHTML({ id: areaKey(f), color: KINDS[q.kind][1], icon: q.kind === 'night' ? '🌙' : '✨', name: q.name, local: q.local, why: q.why, at,
+  return cardHTML({ id: areaKey(f), color: KINDS[q.kind][1], icon: q.kind === 'night' ? 'moon' : 'sparkles', name: q.name, local: q.local, why: q.why, at,
     links: addressLinks(at), note: `${KINDS[q.kind][0]} · rough outline` });
 }
 function render() {
@@ -238,7 +257,7 @@ function render() {
   for (const p of stayPoints()) if (pinnable(p)) {
     const el = document.createElement('div');
     el.className = 'house' + (p.approx ? ' approx' : '');
-    el.innerHTML = p.id.endsWith('desk') ? '🔑' : '🛏️';
+    el.innerHTML = icon(p.id.endsWith('desk') ? 'key' : 'bed');
     el.title = p.local;
     el.addEventListener('click', e => { e.stopPropagation(); select(p.id, 'map'); });
     markers.set(p.id, new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
@@ -333,11 +352,11 @@ $('#panel').addEventListener('click', async e => {
 function chips() {
   const hide = outlined();
   const count = g => city.places.filter(p => groupOf(p.cat) === g && !(g === 'areas' && hide.has(p.id))).length + (g === 'areas' ? cityAreas().length : 0);
-  const chip = (c, on, icon, text, n, color) =>
-    `<button data-c="${c}" aria-pressed="${on}" style="--c:${color}"><span class="ic">${icon}</span>${text}${n === '' ? '' : `<span class="n">${n}</span>`}</button>`;
-  $('#chips').innerHTML = chip('all', !only, '•', 'All', city.places.length, '#16181d')
+  const chip = (c, on, ic, text, n, color) =>
+    `<button data-c="${c}" aria-pressed="${on}" style="--c:${color}">${ic ? `<span class="ic">${icon(ic)}</span>` : ''}${text}${n === '' ? '' : `<span class="n">${n}</span>`}</button>`;
+  $('#chips').innerHTML = chip('all', !only, '', 'All', city.places.length, '#16181d')
     + Object.entries(GROUPS).map(([g, [text, icon, color]]) => chip(g, only === g, icon, text, count(g), color)).join('')
-    + chip('saved', favOnly, '★', 'Saved', [...favs].filter(k => k.startsWith(city.id + '/')).length, '#2f5bea');
+    + chip('saved', favOnly, 'star', 'Saved', [...favs].filter(k => k.startsWith(city.id + '/')).length, '#2f5bea');
 }
 $('#chips').addEventListener('click', e => {
   const c = e.target.closest('button')?.dataset.c;
@@ -452,23 +471,19 @@ function poiLayer(id) {
     paint: label('#8a857e', { 'icon-opacity': 0.45 }) };
 }
 
-/* A round pin in the group's colour with its icon. */
+/* A solid round pin in the group's colour with its icon; top picks are bigger and carry a star. */
 function pinImage(key) {
-  const top = key.endsWith('-top');
-  const [, icon, color] = GROUPS[key.replace('-top', '')];
+  const top = key.endsWith('-top'), [, name, color] = GROUPS[key.replace('-top', '')];
   const c = document.createElement('canvas');
   c.width = c.height = 72;
   const g = c.getContext('2d');
-  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 6; g.shadowOffsetY = 2;
-  g.fillStyle = top ? '#ffc400' : '#fff'; g.beginPath(); g.arc(36, 36, 31, 0, 7); g.fill();
-  g.shadowColor = 'transparent';
-  g.fillStyle = color; g.beginPath(); g.arc(36, 36, 26, 0, 7); g.fill();
-  g.font = '28px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(icon, 36, 38);
-  if (top) { /* gold rim and star badge */
-    g.fillStyle = '#16181d'; g.beginPath(); g.arc(56, 16, 14, 0, 7); g.fill();
-    g.fillStyle = '#ffc400'; g.font = '20px sans-serif'; g.fillText('★', 56, 17);
-  }
+  g.fillStyle = color; g.beginPath(); g.arc(36, 36, 31, 0, 7); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+  g.translate(16.8, 16.8); g.scale(1.6, 1.6);
+  g.lineWidth = 2; g.lineCap = g.lineJoin = 'round';
+  const p = new Path2D(ICONS[top ? 'star' : name]);
+  if (top) { g.fillStyle = '#fff'; g.fill(p); }
+  g.stroke(p);
   return g.getImageData(0, 0, 72, 72);
 }
 
@@ -487,7 +502,7 @@ function mapStyle(id, basemap) {
     sources: {
       protomaps: { type: 'vector', url: 'pmtiles://' + id }, metro: { type: 'geojson', data: metroFC || EMPTY },
       areas: { type: 'geojson', data: areaData() }, 'area-points': { type: 'geojson', data: areaPoints() },
-      pins: { type: 'geojson', data: pinData(), cluster: true, clusterMaxZoom: 12, clusterRadius: 34, clusterProperties: { best: ['max', ['get', 'pick']] } },
+      pins: { type: 'geojson', data: pinData(), cluster: true, clusterMaxZoom: 12, clusterRadius: 34 },
       sel: { type: 'geojson', data: EMPTY }
     },
     layers: [...detail(basemap),
@@ -520,7 +535,7 @@ function mapStyle(id, basemap) {
         paint: label(kindColor, { 'text-halo-width': 2.4 }) },
       { id: 'sel-ring', type: 'circle', source: 'sel', paint: { 'circle-radius': 22, 'circle-color': 'rgba(47,91,234,.22)', 'circle-stroke-color': '#2f5bea', 'circle-stroke-width': 2.5 } },
       { id: 'cluster', type: 'circle', source: 'pins', filter: ['has', 'point_count'],
-        paint: { 'circle-color': '#16181d', 'circle-stroke-color': ['case', ['>=', ['get', 'best'], 2], '#ffc400', '#fff'], 'circle-stroke-width': ['case', ['>=', ['get', 'best'], 2], 3, 2], 'circle-radius': ['step', ['get', 'point_count'], 14, 8, 17, 20, 20] } },
+        paint: { 'circle-color': '#16181d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2, 'circle-radius': ['step', ['get', 'point_count'], 14, 8, 17, 20, 20] } },
       { id: 'cluster-count', type: 'symbol', source: 'pins', filter: ['has', 'point_count'],
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Medium'], 'text-size': 12, 'text-allow-overlap': true },
         paint: { 'text-color': '#fff' } },
