@@ -9,3 +9,4 @@ Local commits only. Nothing pushed or published.
 - 5a. Reliability and speed: new 'Download all cities' button with a saved count (all 7 downloaded in a test), shared files load once, and a quick double tap on city tabs no longer races.
 - 5b. Added 14 camera and vintage spots (Chongqing, Chengdu, Xi'an, Shanghai, Beijing), each with a source, pins approx, marked 'check': several sources are old or promotional.
 - 11-12. Each of the 40 areas has a page (what it's like, spots inside; descriptions are my own words). New Essentials panel per city: emergency numbers, metro, paying, phrases. Official sources linked where found; other lines are labelled general advice. Chongqing, Chengdu and Xi'an metro tips are not officially checked.
+- 13-14. Dark mode follows the device, with a dark map. Bottom sheet: smoother snap, flick up or down, pressed feedback on buttons. Checked in an emulated phone only, not on an iPhone.

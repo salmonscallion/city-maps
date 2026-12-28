@@ -212,22 +212,28 @@ function select(id, from) {
 
 let drag = null;
 $('#grip').addEventListener('pointerdown', e => {
-  drag = { y: e.clientY, h: sheet.offsetHeight, moved: false };
+  drag = { y: e.clientY, h: sheet.offsetHeight, moved: false, last: [e.clientY, e.timeStamp], speed: 0 };
   e.target.closest('#grip').setPointerCapture(e.pointerId);
 });
 $('#grip').addEventListener('pointermove', e => {
   if (!drag) return;
   const h = drag.h + drag.y - e.clientY;
+  const [ly, lt] = drag.last;
+  if (e.timeStamp > lt) drag.speed = (ly - e.clientY) / (e.timeStamp - lt); // px per ms, upward positive
+  drag.last = [e.clientY, e.timeStamp];
   if (Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
   if (!drag.moved) return;
   sheet.classList.add('dragging');
   sheet.style.setProperty('--sheet', Math.max(sheetPx('peek'), Math.min(h, sheetPx('full'))) + 'px');
 });
-const endDrag = () => {
+const endDrag = e => {
   if (!drag) return;
   const sizes = ['peek', 'half', 'full'], h = sheet.offsetHeight;
   sheet.classList.remove('dragging');
-  if (drag.moved) setSize(sizes.reduce((a, b) => Math.abs(sheetPx(b) - h) < Math.abs(sheetPx(a) - h) ? b : a));
+  const flick = drag.moved && e.timeStamp - drag.last[1] < 80 && Math.abs(drag.speed) > 0.5;
+  // a quick flick goes one step that way; a slow drag settles at the nearest size
+  if (flick) setSize(sizes[Math.max(0, Math.min(2, sizes.indexOf(size) + Math.sign(drag.speed)))]);
+  else if (drag.moved) setSize(sizes.reduce((a, b) => Math.abs(sheetPx(b) - h) < Math.abs(sheetPx(a) - h) ? b : a));
   else setSize(sizes[(sizes.indexOf(size) + 1) % 3]);
   drag = null;
   map?.setPadding(pad());
@@ -451,7 +457,19 @@ function setTileName(field = 'name') {
 }
 const bilingual = (en, local) => ['case', ['all', ['!=', ['coalesce', ['get', en], ''], ''], ['!=', ['get', en], ['get', local]]],
   ['format', ['get', en], {}, '\n', {}, ['get', local], { 'font-scale': 0.75 }], ['format', ['get', local], {}]];
-const label = (color, extra = {}) => ({ 'text-color': color, 'text-halo-color': '#fff', 'text-halo-width': 1.6, ...extra });
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const halo = () => darkQuery.matches ? '#14161a' : '#fff';
+const label = (color, extra = {}) => ({ 'text-color': color, 'text-halo-color': halo(), 'text-halo-width': 1.6, ...extra });
+/* The dark base map is flat: land, green, water, buildings and roads each get one tone. */
+function darkColor(l) {
+  if (/water|ocean|river|lake/.test(l.id)) return '#0f2030';
+  if (l['source-layer'] === 'buildings') return '#262a30';
+  if (/park|wood|green|forest|grass|scrub|zoo|beach|sand|glacier|landcover/.test(l.id)) return '#1a241e';
+  if (/casing/.test(l.id)) return '#16181c';
+  if (/roads|bridges|tunnels/.test(l.id) || l['source-layer'] === 'roads') return /highway|major/.test(l.id) ? '#575d68' : '#41464f';
+  if (/boundar/.test(l.id)) return '#3a3e46';
+  return '#1c1e22';
+}
 
 /* Pull every base-map colour toward a light grey of the same brightness. */
 function mute(v) {
@@ -481,7 +499,7 @@ function detail(basemap) {
       else if (/link/.test(l.id)) z = 13;
       else if (/major/.test(l.id)) z = 12;
     }
-    const paint = Object.fromEntries(Object.entries(l.paint || {}).map(([k, v]) => [k, /color/.test(k) ? mute(v) : v]));
+    const paint = Object.fromEntries(Object.entries(l.paint || {}).map(([k, v]) => [k, /color/.test(k) ? (darkQuery.matches ? darkColor(l) : mute(v)) : v]));
     out.push({ ...l, paint, ...(z ? { minzoom: Math.max(z, l.minzoom || 0) } : {}) });
   }
   return out;
@@ -545,12 +563,14 @@ function pinImage(key) {
 function mapStyle(id, basemap) {
   setTileName(city.tileName);
   const vis = { visibility: $('#metro').checked ? 'visible' : 'none' };
+  const dark = darkQuery.matches;
   const kindColor = ['match', ['get', 'kind'], 'night', KINDS.night[1], KINDS.cool[1]];
+  const kindText = dark ? ['match', ['get', 'kind'], 'night', '#e8a6f5', '#7fe0d4'] : kindColor;
   const kindIn = (key, list) => ['in', ['get', key], ['literal', list]];
   const roadName = (layerId, minzoom, filter, size) => ({ id: layerId, type: 'symbol', source: 'protomaps', 'source-layer': 'roads', minzoom,
     filter: ['all', ['has', 'name'], filter],
     layout: { 'symbol-placement': 'line', 'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'symbol-spacing': 350, 'text-padding': 4 },
-    paint: label('#7d7d7d') });
+    paint: label(dark ? '#9298a1' : '#7d7d7d') });
   return {
     version: 8,
     glyphs: abs('./') + 'fonts/{fontstack}/{range}.pbf',
@@ -569,7 +589,7 @@ function mapStyle(id, basemap) {
           'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.25, 13, 0.4, 16, 0.65] } },
       poiLayer(id),
       { id: 'water-name', type: 'symbol', source: 'protomaps', 'source-layer': 'water', minzoom: 12, filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'name']],
-        layout: { 'text-field': tileName, 'text-font': ['Noto Sans Italic'], 'text-size': 11 }, paint: label('#6d8fa3') },
+        layout: { 'text-field': tileName, 'text-font': ['Noto Sans Italic'], 'text-size': 11 }, paint: label(dark ? '#7ea6c4' : '#6d8fa3') },
       roadName('name-alley', 16, kindIn('kind', ['minor_road', 'path']), 11),
       roadName('name-street', 14.5, kindIn('kind_detail', ['secondary', 'tertiary']), 11),
       roadName('name-major', 13.5, kindIn('kind_detail', ['trunk', 'primary', 'motorway']), 11),
@@ -578,16 +598,16 @@ function mapStyle(id, basemap) {
       { id: 'exit-number', type: 'symbol', source: 'metro', filter: ['has', 'exit'], minzoom: 16.5,
         layout: { ...vis, 'text-field': ['get', 'exit'], 'text-font': ['Noto Sans Medium'], 'text-size': 10 }, paint: { 'text-color': '#1a1a1a' } },
       { id: 'metro-station', type: 'circle', source: 'metro', filter: ['has', 'name'], minzoom: 14, layout: vis,
-        paint: { 'circle-color': '#fff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-radius': 4 } },
+        paint: { 'circle-color': halo(), 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 1.5, 'circle-radius': 4 } },
       /* later symbol layers are placed first, so station names give way to area names and pins */
       { id: 'metro-name', type: 'symbol', source: 'metro', filter: ['has', 'name'], minzoom: 15,
         layout: { ...vis, 'text-field': bilingual('en', 'name'), 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-padding': 6,
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 0.8 },
-        paint: label(['get', 'color']) },
+        paint: label(dark ? '#c3c8d0' : ['get', 'color']) },
       { id: 'area-name', type: 'symbol', source: 'area-points', minzoom: 9.5,
         layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12.5, 15, 16], 'text-letter-spacing': 0.02,
           'text-max-width': 8, 'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.6 },
-        paint: label(kindColor, { 'text-halo-width': 2.4 }) },
+        paint: label(kindText, { 'text-halo-width': 2.4 }) },
       { id: 'sel-ring', type: 'circle', source: 'sel', paint: { 'circle-radius': 22, 'circle-color': 'rgba(47,91,234,.22)', 'circle-stroke-color': '#2f5bea', 'circle-stroke-width': 2.5 } },
       { id: 'cluster', type: 'circle', source: 'pins', filter: ['has', 'point_count'],
         paint: { 'circle-color': '#16181d', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2, 'circle-radius': ['step', ['get', 'point_count'], 14, 8, 17, 20, 20] } },
@@ -600,7 +620,7 @@ function mapStyle(id, basemap) {
       { id: 'pin-name', type: 'symbol', source: 'pins', filter: ['!', ['has', 'point_count']], minzoom: 14.5,
         layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 11.5, 'text-max-width': 9,
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'], 'text-radial-offset': 1.4, 'symbol-sort-key': ['-', 2, ['get', 'pick']] },
-        paint: label('#16181d') }
+        paint: label(dark ? '#f1f3f6' : '#16181d') }
     ]
   };
 }
@@ -765,6 +785,7 @@ $('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays');
   const here = cities.filter(c => cityDays(c).includes(today(c))).map(c => c.id);
   const last = load('city', cities[0].id);
   await showCity(here.length && !here.includes(last) ? here[0] : last);
+  darkQuery.addEventListener('change', () => showCity(city.id)); // follow the device
   // redraw when the window resizes or the phone turns
   let t;
   const redraw = () => { clearTimeout(t); t = setTimeout(layout, 120); };
