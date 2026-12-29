@@ -136,3 +136,12 @@ button:active,.btn:active{opacity:.6}
 .dot{flex:none;display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c)}
 .head .dot{margin-top:6px}
 #chips .dot{width:9px;height:9px;margin-right:2px}
+#staybar{flex:none;padding:0 8px 8px}
+#staybar:empty{display:none}
+#staybar button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;min-height:50px;text-align:left;background:var(--accent);border-color:var(--accent);color:var(--bg)}
+#staybar b{font-size:12px}
+#staybar span{font-size:15px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:800px), (orientation:landscape) and (min-width:560px){#staybar{padding-top:4px}}
+@media (max-width:559px), (max-width:799px) and (orientation:portrait){#sheet.reading #staybar{display:none}}
+.house{background:var(--accent);height:34px;font-size:13px}
+.house.approx{background:var(--bg);border-color:var(--accent);color:var(--accent)}

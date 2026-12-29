@@ -112,7 +112,7 @@ const phone = matchMedia('(max-width:799px) and (orientation:portrait), (max-wid
 const sheet = $('#sheet');
 let size = 'peek';
 /* peek shows every filter chip; the list opens above it */
-const peekPx = () => $('#grip').offsetHeight + $('#find').offsetHeight + $('#chips').offsetHeight;
+const peekPx = () => $('#grip').offsetHeight + $('#staybar').offsetHeight + $('#find').offsetHeight + $('#chips').offsetHeight;
 const sheetPx = s => s === 'peek' ? peekPx() : s === 'half' ? Math.max(innerHeight * 0.6, peekPx() + 170) : innerHeight - $('#top').offsetHeight - 8;
 const pad = () => phone.matches ? { top: $('#top').offsetHeight, bottom: Math.min(sheetPx(size), innerHeight * 0.6), left: 0, right: 0 } : { top: 0, bottom: 0, left: 0, right: 0 };
 function setSize(s) {
@@ -356,7 +356,26 @@ function stayActions(p, phoneNumber) {
 }
 const pinTag = p => !pinnable(p) ? '<span class="check">no pin</span>' : p.approx ? '<span class="check">pin approximate</span>' : '';
 
+/* The stay I need next, always on screen above the filters. */
+function stayBar() {
+  const list = [...cityStays()].sort((a, b) => String(a.checkin).localeCompare(String(b.checkin)));
+  const s = list.find(x => x.checkout > today(city)) || list[list.length - 1];
+  $('#staybar').innerHTML = !stays.length ? '<button data-stay="import"><b>Add where I’m staying</b><span>Choose your stays file</span></button>'
+    : !s ? '' : `<button data-stay="${esc(s.id)}"><b>${isTonight(s) ? 'Tonight' : 'Staying'} · ${shortDate(s.checkin)} – ${shortDate(s.checkout)}</b><span>${esc(s.local)}</span></button>`;
+}
+$('#staybar').addEventListener('click', e => {
+  const id = e.target.closest('[data-stay]')?.dataset.stay;
+  if (!id) return;
+  if (id === 'import') return $('#file').click();
+  only = null; favOnly = false; topOnly = false; areaPage = null; essentials = false; clearSearch(); popup?.remove();
+  chips(); render(); fit(false);
+  setSize(phone.matches ? 'half' : size);
+  select(id, 'list');
+  $('#panel').scrollTop = 0;
+});
+
 function stayCard() {
+  stayBar();
   const list = cityStays();
   $('#stay').innerHTML = !stays.length ? '' : '<h3>Where I’m staying</h3>' + (list.map(s => `
     <div class="card${isTonight(s) ? ' tonight' : ''}" data-id="${s.id}">
@@ -453,7 +472,7 @@ function fit(animate = true) {
   const cam = map.cameraForBounds(b, { padding: { top: 66, bottom: 24, left: 44, right: 60 }, maxZoom: 15 }); // clear of the metro switch and zoom buttons
   if (!cam) return;
   // the plain city view never zooms out so far that the neighbourhood names vanish
-  if (!narrowed()) cam.zoom = Math.max(cam.zoom, 11.3);
+  if (!narrowed() && !stayPoints().some(pinnable)) cam.zoom = Math.max(cam.zoom, 11.3); // never push a stay off screen
   map.easeTo({ ...cam, duration: animate ? 500 : 0 });
 }
 
@@ -727,18 +746,19 @@ async function showCity(id) {
   });
   map.addControl(locate, 'top-right');
   $('#panel').scrollTop = 0;
-  chips(); layout(); render(); offlineStatus(); stayButtons();
+  chips(); render(); layout(); offlineStatus(); stayButtons();
   map.once('load', () => { sync(); fit(false); });
 }
 
 /* ---------- stays (kept only on this device) ---------- */
 const stayButtons = () => { $('#clearstays').hidden = !stays.length; };
-/* On this computer only, read the private file straight from disk. It is never saved, cached or published. */
+/* On this computer only, read the private file straight from disk, and keep a copy in this browser so the
+   stays still show if the local server is off. Never published. */
 async function localStays() {
   if (!['localhost', '127.0.0.1'].includes(location.hostname)) return;
   try {
     const r = await fetch('private/stays.json', { cache: 'no-store' });
-    if (r.ok) stays = (await r.json()).stays;
+    if (r.ok) { stays = (await r.json()).stays; save('stays', stays); }
   } catch { /* no private file here */ }
 }
 $('#import').onclick = () => $('#file').click();
@@ -748,7 +768,7 @@ $('#file').onchange = async e => {
   try {
     const list = JSON.parse(await f.text()).stays;
     if (!Array.isArray(list) || !list.every(s => s && s.city && s.name)) throw new Error('expected {"stays":[{"city":…,"name":…}]}');
-    stays = list; save('stays', stays); render(); stayButtons();
+    stays = list; save('stays', stays); render(); stayButtons(); setSize(size);
     navigator.storage?.persist?.();
     $('#panel').scrollTop = 0;
     const unpinned = list.filter(s => !pinnable(s)).length;
@@ -756,7 +776,7 @@ $('#file').onchange = async e => {
   } catch (err) { $('#status').textContent = 'Could not import: ' + err.message; }
   e.target.value = '';
 };
-$('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays'); render(); stayButtons(); };
+$('#clearstays').onclick = () => { stays = []; localStorage.removeItem('stays'); render(); stayButtons(); setSize(size); };
 
 /* ---------- start ---------- */
 (async () => {
