@@ -1,36 +1,17 @@
 'use strict';
-/* Line icons from Lucide (lucide.dev, ISC licence), stored inline as path data. */
-const ICONS = {
- "utensils": "M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7",
- "martini": "M12 12 4.207 4.207A.707.707 0 0 1 4.707 3h14.586a.707.707 0 0 1 .5 1.207zM12 12v10M7 22h10",
- "music": "M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M3 19a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
- "shirt": "M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23",
- "camera": "M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4zM9 13a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
- "disc": "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M6 12c0-1.7.7-3.2 1.8-4.2M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M18 12c0 1.7-.7 3.2-1.8 4.2",
- "bag": "M16 10a4 4 0 0 1-8 0M3.103 6.034h17.794M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z",
- "landmark": "M10 18v-7M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7M18 18v-7M3 22h18M6 18v-7",
- "map": "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0zM15 5.764v15M9 3.236v15",
- "star": "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z",
- "bed": "M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4M12 4v6M2 18h20",
- "key": "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4zM16 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0",
- "sparkles": "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
- "moon": "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
-};
-const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
-
-/* Filter groups: each chip, its pin colour and icon, and the place categories it covers. */
+/* Filter groups: each chip, its pin colour, and the place categories it covers. */
 const GROUPS = {
-  food: ['Food', 'utensils', '#e8590c', ['food']],
-  nightlife: ['Nightlife', 'martini', '#9c36b5', ['bars', 'nightlife']],
-  music: ['Live music', 'music', '#1864ab', ['music']],
-  vintage: ['Vintage & thrift', 'shirt', '#0b7285', ['vintage', 'shop']],
-  camera: ['Cameras', 'camera', '#343a40', ['camera']],
-  records: ['Records & books', 'disc', '#8b4a2b', ['records']],
-  markets: ['Markets', 'bag', '#c27700', ['markets']],
-  culture: ['Culture', 'landmark', '#2b8a3e', ['culture', 'museum', 'sights', 'daytrip', 'hotspring']],
-  areas: ['Areas', 'map', '#3b5bdb', ['neighborhood']]
+  food: ['Food', '#e8590c', ['food']],
+  nightlife: ['Nightlife', '#9c36b5', ['bars', 'nightlife']],
+  music: ['Live music', '#1864ab', ['music']],
+  vintage: ['Vintage & thrift', '#0b7285', ['vintage', 'shop']],
+  camera: ['Cameras', '#343a40', ['camera']],
+  records: ['Records & books', '#8b4a2b', ['records']],
+  markets: ['Markets', '#c27700', ['markets']],
+  culture: ['Culture', '#2b8a3e', ['culture', 'museum', 'sights', 'daytrip', 'hotspring']],
+  areas: ['Areas', '#3b5bdb', ['neighborhood']]
 };
-const groupOf = cat => Object.keys(GROUPS).find(g => GROUPS[g][3].includes(cat)) || 'culture';
+const groupOf = cat => Object.keys(GROUPS).find(g => GROUPS[g][2].includes(cat)) || 'culture';
 const KINDS = { cool: ['Cool area', '#0c8577'], night: ['Nightlife area', '#a61e8c'] };
 const $ = s => document.querySelector(s);
 const abs = p => new URL(p, location.href).href;
@@ -257,10 +238,10 @@ $('#grip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key ===
 /* ---------- list ---------- */
 const same = (x, y) => String(x).toLowerCase().replace(/\s/g, '') === String(y).toLowerCase().replace(/\s/g, '');
 const metroLine = p => { const m = pinnable(p) ? nearest(p) : ''; return m ? `<div class="metro">Ⓜ ${esc(m)}</div>` : ''; };
-const star = id => `<button class="star" data-act="star" aria-label="Save" aria-pressed="${faved(id)}">${icon('star')}</button>`;
-function cardHTML({ more = '', id, color, icon: ic, name, local, why, at, links: l, note, warn, top }) {
+const star = id => `<button class="star" data-act="star" aria-pressed="${faved(id)}">${faved(id) ? 'Saved' : 'Save'}</button>`;
+function cardHTML({ more = '', id, color, name, local, why, at, links: l, note, warn, top }) {
   return `<li class="card" data-id="${esc(id)}" style="--c:${color}">
-    <div class="head"><span class="ic">${icon(ic)}</span><div class="who">${top ? `<span class="top">${icon('star')}Top pick</span>` : ''}<h2>${esc(name)}</h2>${same(name, local) ? '' : `<div class="local">${esc(local)}</div>`}</div>${star(id)}</div>
+    <div class="head"><span class="dot"></span><div class="who">${top ? `<span class="top">Top pick</span>` : ''}<h2>${esc(name)}</h2>${same(name, local) ? '' : `<div class="local">${esc(local)}</div>`}</div>${star(id)}</div>
     <p class="why">${esc(why)}</p>${away(at) === null ? '' : `<div class="metro">${away(at) < 1 ? Math.round(away(at) * 100) * 10 + ' m' : away(at).toFixed(1) + ' km'} from you</div>`}${metroLine(at)}
     <div class="actions">${links(l)}<button data-act="copy">Copy name</button></div>
     ${warn ? `<div class="warnline">${esc(warn)}</div>` : ''}
@@ -272,14 +253,14 @@ function placeCard(p) {
   const note = [p.approx && 'approximate pin', p.extra && 'not checked', !pinnable(p) && 'no pin', p.status === 'check' && !p.extra && 'check first',
     p.maybe && 'maybe', p.day && 'planned ' + dayLabel(p.day)].filter(Boolean).map(esc);
   const extra = [p.address, p.hours && 'Hours: ' + p.hours].filter(Boolean).map(esc);
-  return cardHTML({ top: p.top, id: p.id, color: g[2], icon: g[1], name: p.name, local: p.local, why: p.why, at: p,
+  return cardHTML({ top: p.top, id: p.id, color: g[1], name: p.name, local: p.local, why: p.why, at: p,
     links: pinnable(p) && !p.approx ? mapLinks(p) : addressLinks(p),
     warn: [p.status === 'closed' && 'Closed on your day.', p.statusNote].filter(Boolean).join(' '),
     note: [...extra, ...note, source(p.source)].filter(Boolean).join(' · ') });
 }
 function areaCard(f) {
   const q = f.properties, [lng, lat] = q.centre, at = { lat, lng, local: q.local };
-  return cardHTML({ id: areaKey(f), color: KINDS[q.kind][1], icon: q.kind === 'night' ? 'moon' : 'sparkles', name: q.name, local: q.local, why: q.why, at,
+  return cardHTML({ id: areaKey(f), color: KINDS[q.kind][1], name: q.name, local: q.local, why: q.why, at,
     links: addressLinks(at), note: `${KINDS[q.kind][0]} · rough outline`, more: `<button class="explore" data-act="page">What’s here (${spotsIn(f).length})</button>` });
 }
 /* One neighbourhood: what it is like and the mapped spots inside it. */
@@ -318,7 +299,7 @@ function render() {
   for (const p of stayPoints()) if (pinnable(p)) {
     const el = document.createElement('div');
     el.className = 'house' + (p.approx ? ' approx' : '');
-    el.innerHTML = icon(p.id.endsWith('desk') ? 'key' : 'bed');
+    el.textContent = p.id.endsWith('desk') ? 'Check-in' : 'Stay';
     el.title = p.local;
     el.addEventListener('click', e => { e.stopPropagation(); select(p.id, 'map'); });
     markers.set(p.id, new maplibregl.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(map));
@@ -431,21 +412,21 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(
 function chips() {
   const hide = outlined();
   const count = g => city.places.filter(p => groupOf(p.cat) === g && !(g === 'areas' && hide.has(p.id))).length + (g === 'areas' ? cityAreas().length : 0);
-  const chip = (c, on, ic, text, n, color) =>
-    `<button data-c="${c}" aria-pressed="${on}" style="--c:${color}">${ic ? `<span class="ic">${icon(ic)}</span>` : ''}${text}${n === '' ? '' : `<span class="n">${n}</span>`}</button>`;
-  $('#chips').innerHTML = chip('all', !only && !favOnly && !topOnly, '', 'All', city.places.length, '#16181d')
-    + chip('top', topOnly, 'star', 'Top picks', city.places.filter(p => p.top).length, '#c2410c')
-    + Object.entries(GROUPS).map(([g, [text, icon, color]]) => chip(g, only === g, icon, text, count(g), color)).join('')
-    + chip('saved', favOnly, 'star', 'Saved', [...favs].filter(k => k.startsWith(city.id + '/')).length, '#2f5bea');
+  const chip = (c, on, text, n, color) =>
+    `<button data-c="${c}" aria-pressed="${on}" style="--c:${color}">${color ? '<span class="dot"></span>' : ''}${text}${n === '' ? '' : `<span class="n">${n}</span>`}</button>`;
+  $('#chips').innerHTML = chip('all', !only && !favOnly && !topOnly, 'All', city.places.length)
+    + chip('top', topOnly, 'Top picks', city.places.filter(p => p.top).length, '#c2410c')
+    + Object.entries(GROUPS).map(([g, [text, color]]) => chip(g, only === g, text, count(g), color)).join('')
+    + chip('saved', favOnly, 'Saved', [...favs].filter(k => k.startsWith(city.id + '/')).length, '#2f5bea');
 }
 $('#chips').addEventListener('click', e => {
   const c = e.target.closest('button')?.dataset.c;
   if (!c) return;
   areaPage = null; essentials = false;
   if (c === 'saved') favOnly = !favOnly;
-  else if (c === 'top') topOnly = !topOnly;
+  else if (c === 'top') { topOnly = !topOnly; if (only === 'areas') only = null; } // areas are never top picks
   else if (c === 'all') { only = null; favOnly = false; topOnly = false; clearSearch(); }
-  else only = only === c ? null : c;
+  else { only = only === c ? null : c; if (only === 'areas') topOnly = false; }
   selected = null; popup?.remove();
   chips(); render(); fit();
   $('#panel').scrollTop = 0;
@@ -469,7 +450,7 @@ function fit(animate = true) {
   if (!pts.length) return map.easeTo({ center: city.center, zoom: city.zoom });
   const b = new maplibregl.LngLatBounds();
   pts.forEach(p => b.extend(p));
-  const cam = map.cameraForBounds(b, { padding: { top: 66, bottom: 24, left: 28, right: 60 }, maxZoom: 15 }); // clear of the metro switch and zoom buttons
+  const cam = map.cameraForBounds(b, { padding: { top: 66, bottom: 24, left: 44, right: 60 }, maxZoom: 15 }); // clear of the metro switch and zoom buttons
   if (!cam) return;
   // the plain city view never zooms out so far that the neighbourhood names vanish
   if (!narrowed()) cam.zoom = Math.max(cam.zoom, 11.3);
@@ -485,19 +466,18 @@ function setTileName(field = 'name') {
 const bilingual = (en, local) => ['case', ['all', ['!=', ['coalesce', ['get', en], ''], ''], ['!=', ['get', en], ['get', local]]],
   ['format', ['get', en], {}, '\n', {}, ['get', local], { 'font-scale': 0.75 }], ['format', ['get', local], {}]];
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
-const halo = () => darkQuery.matches ? '#14161a' : '#fff';
+const halo = () => darkQuery.matches ? '#1b1e23' : '#fff';
 const label = (color, extra = {}) => ({ 'text-color': color, 'text-halo-color': halo(), 'text-halo-width': 1.6, ...extra });
 /* The dark base map is flat: land, green, water, buildings and roads each get one tone. */
 function darkColor(l) {
-  if (/water|ocean|river|lake/.test(l.id)) return '#0f2030';
-  if (l['source-layer'] === 'buildings') return '#262a30';
-  if (/park|wood|green|forest|grass|scrub|zoo|beach|sand|glacier|landcover/.test(l.id)) return '#1a241e';
-  if (/casing/.test(l.id)) return '#16181c';
-  if (/roads|bridges|tunnels/.test(l.id) || l['source-layer'] === 'roads') return /highway|major/.test(l.id) ? '#575d68' : '#41464f';
-  if (/boundar/.test(l.id)) return '#3a3e46';
-  return '#1c1e22';
+  if (/water|ocean|river|lake/.test(l.id)) return '#1f4e74';
+  if (l['source-layer'] === 'buildings') return '#3a404b';
+  if (/park|wood|green|forest|grass|scrub|zoo|beach|sand|glacier|landcover/.test(l.id)) return '#27422f';
+  if (/casing/.test(l.id)) return '#20242a';
+  if (/roads|bridges|tunnels/.test(l.id) || l['source-layer'] === 'roads') return /highway|major/.test(l.id) ? '#8b94a3' : '#5d6572';
+  if (/boundar/.test(l.id)) return '#565d69';
+  return '#2a2e35';
 }
-
 /* Pull every base-map colour toward a light grey of the same brightness. */
 function mute(v) {
   if (Array.isArray(v)) return v.map(mute);
@@ -531,60 +511,28 @@ function detail(basemap) {
   }
   return out;
 }
-const POI = { /* icon: [tile kinds, colour] ; earlier groups win a crowded spot */
-  sight: [['attraction', 'museum', 'gallery', 'monument', 'memorial', 'viewpoint', 'artwork', 'archaeological_site', 'place_of_worship', 'park', 'university', 'library', 'townhall', 'stadium'], '#5f8f66'],
-  music: [['music_venue', 'nightclub', 'theatre', 'arts_centre', 'cinema'], '#6e7fb0'],
-  bar: [['bar', 'pub', 'wine', 'winery'], '#8d6f9e'],
-  cafe: [['cafe', 'bakery', 'ice_cream', 'pastry', 'confectionery', 'tea'], '#9a7b5f'],
-  shop: [['books', 'music', 'musical_instrument', 'clothes', 'second_hand', 'charity', 'antiques', 'gift', 'art', 'craft', 'stationery', 'anime', 'toys', 'jewelry', 'shoes', 'department_store', 'mall', 'variety_store', 'marketplace'], '#5b8a94'],
-  food: [['restaurant', 'fast_food', 'food', 'food_court'], '#b07d62']
-};
-const POI_GLYPH = { /* drawn on a 16 x 16 grid */
-  sight: 'M8 3.5l1.3 2.9 3.2.3-2.4 2.1.7 3.1L8 10.3l-2.8 1.6.7-3.1-2.4-2.1 3.2-.3z',
-  music: 'M6 11.2a1.6 1.4 0 1 1-1-1.3V4.5l6.5-1v6.7a1.6 1.4 0 1 1-1-1.3V5.8L6 6.5z',
-  bar: 'M4 4.5h8L8.6 8.6v2.6h2v1H5.4v-1h2V8.6z',
-  cafe: 'M4 6h6.5v3.5a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 9.500zM11 6.8h.6a1.6 1.600 0 0 1 0 3.200H11V9h.6a.6.600 0 0 0 0-1.200H11z',
-  shop: 'M4.5 6.500h7l.6 6H3.9zM6 6.500V5.500a2 2 0 0 1 4 0v1H9V5.500a1 1 0 0 0-2 0v1z',
-  food: 'M5 3.500h.8v3h.6v-3h.8v3h.6v-3h.8v3.200c0 1-.6 1.500-1.300 1.700v4.100H5.900V8.400C5.200 8.200 4.600 7.700 4.600 6.700V3.500zM10.200 3.500c1 .5 1.600 1.800 1.600 3.500v2h-1v3.500H9.600v-9z'
-};
-function poiIcon(kind) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d');
-  g.scale(2, 2);
-  g.fillStyle = POI[kind][1]; g.beginPath(); g.arc(8, 8, 7.2, 0, 7); g.fill();
-  g.fillStyle = '#fff'; g.fill(new Path2D(POI_GLYPH[kind]));
-  return g.getImageData(0, 0, 32, 32);
-}
+const POI_KINDS = ['attraction', 'museum', 'gallery', 'monument', 'memorial', 'viewpoint', 'artwork', 'archaeological_site', 'place_of_worship', 'park', 'university', 'library', 'townhall', 'stadium', 'music_venue', 'nightclub', 'theatre', 'arts_centre', 'cinema', 'bar', 'pub', 'wine', 'winery', 'cafe', 'bakery', 'ice_cream', 'pastry', 'confectionery', 'tea', 'books', 'music', 'musical_instrument', 'clothes', 'second_hand', 'charity', 'antiques', 'gift', 'art', 'craft', 'stationery', 'anime', 'toys', 'jewelry', 'shoes', 'department_store', 'mall', 'variety_store', 'marketplace', 'restaurant', 'fast_food', 'food', 'food_court'];
 /* Places from the map data, faint and only at street level. */
 function poiLayer(id) {
-  const groups = Object.entries(POI);
-  const kinds = groups.flatMap(([, [list]]) => list);
   const mine = city.places.map(p => p.local);
   return { id: 'poi', type: 'symbol', source: 'protomaps', 'source-layer': 'pois', minzoom: 16.5,
-    filter: ['all', ['has', 'name'], ['in', ['get', 'kind'], ['literal', kinds]], ['!', ['in', ['get', 'name'], ['literal', mine]]]],
+    filter: ['all', ['has', 'name'], ['in', ['get', 'kind'], ['literal', POI_KINDS]], ['!', ['in', ['get', 'name'], ['literal', mine]]]],
     layout: {
-      'icon-image': ['match', ['get', 'kind'], ...groups.flatMap(([k, [list]]) => [list, 'poi-' + k]), 'poi-sight'], 'icon-size': 0.8, 'icon-padding': 12,
-      'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 8, 'text-optional': true,
-      'text-variable-anchor': ['left', 'right', 'top'], 'text-radial-offset': 0.9
+      'text-field': tileName, 'text-font': ['Noto Sans Regular'], 'text-size': 10.5, 'text-max-width': 8
     },
-    paint: label('#8a857e', { 'icon-opacity': 0.45 }) };
+    paint: label('#8a857e') };
 }
 
-/* A solid round pin in the group's colour with its icon; top picks are bigger and carry a star. */
+/* A solid dot in the group's colour; top picks are bigger with a white centre. */
 function pinImage(key) {
-  const top = key.endsWith('-top'), [, name, color] = GROUPS[key.replace('-top', '')];
+  const top = key.endsWith('-top'), color = GROUPS[key.replace('-top', '')][1];
   const c = document.createElement('canvas');
-  c.width = c.height = 72;
+  c.width = c.height = 48;
   const g = c.getContext('2d');
-  g.fillStyle = color; g.beginPath(); g.arc(36, 36, 31, 0, 7); g.fill();
-  g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
-  g.translate(16.8, 16.8); g.scale(1.6, 1.6);
-  g.lineWidth = 2; g.lineCap = g.lineJoin = 'round';
-  const p = new Path2D(ICONS[top ? 'star' : name]);
-  if (top) { g.fillStyle = '#fff'; g.fill(p); }
-  g.stroke(p);
-  return g.getImageData(0, 0, 72, 72);
+  g.fillStyle = color; g.beginPath(); g.arc(24, 24, top ? 21 : 17, 0, 7); g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke();
+  if (top) { g.fillStyle = '#fff'; g.beginPath(); g.arc(24, 24, 7, 0, 7); g.fill(); }
+  return g.getImageData(0, 0, 48, 48);
 }
 
 function mapStyle(id, basemap) {
@@ -768,7 +716,6 @@ async function showCity(id) {
   map.on('styleimagemissing', e => {
     if (map.hasImage(e.id)) return;
     if (e.id.startsWith('pin-')) map.addImage(e.id, pinImage(e.id.slice(4)), { pixelRatio: 2 });
-    else if (e.id.startsWith('poi-')) map.addImage(e.id, poiIcon(e.id.slice(4)), { pixelRatio: 2 });
   });
   map.on('click', mapTap);
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');

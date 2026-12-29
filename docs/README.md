@@ -40,4 +40,4 @@ It rebuilds the service worker, checks for private data, commits, pushes and che
 
 ## Credits
 
-Map data © OpenStreetMap contributors (ODbL). Basemap by Protomaps. MapLibre GL JS, PMTiles, Noto Sans (OFL). Icons from Lucide (ISC).
+Map data © OpenStreetMap contributors (ODbL). Basemap by Protomaps. MapLibre GL JS, PMTiles, Noto Sans (OFL).

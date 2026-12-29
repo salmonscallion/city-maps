@@ -21,3 +21,4 @@ Local commits only. Nothing pushed or published.
 - On your phone reload twice, re-import `private/stays.json` (for the new Chongqing pin) and check the saved cities.
 - Not verified: anything on a real iPhone, distance and nearest-first (needs location), and new shops and restaurants (marked "check" or "not checked").
 - Still thin: cameras in Chongqing and Xi'an rest on old or general listings.
+- After publishing: icons removed at your request (plain text and coloured dots), and the dark map made visible.
