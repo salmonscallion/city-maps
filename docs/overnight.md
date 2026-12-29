@@ -16,8 +16,8 @@ Local commits only. Nothing pushed or published.
 
 ## Summary
 
-- Nothing was pushed or published. The live site is unchanged; all of this is local commits.
+- All of this was local commits overnight; published afterwards, on your go-ahead.
 - Your list jumped from item 5 to item 11, so there was no 6 to 10 to do.
-- To publish: `python3 scripts/publish.py "overnight work"`. Then on your phone reload twice, re-import `private/stays.json` (for the new Chongqing pin) and check the saved cities.
+- On your phone reload twice, re-import `private/stays.json` (for the new Chongqing pin) and check the saved cities.
 - Not verified: anything on a real iPhone, distance and nearest-first (needs location), and new shops and restaurants (marked "check" or "not checked").
 - Still thin: cameras in Chongqing and Xi'an rest on old or general listings.
