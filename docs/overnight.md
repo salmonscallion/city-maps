@@ -23,3 +23,4 @@ Local commits only. Nothing pushed or published.
 - Still thin: cameras in Chongqing and Xi'an rest on old or general listings.
 - After publishing: icons removed at your request (plain text and coloured dots), and the dark map made visible.
 - Stays: a bar above the filters now always shows the next stay (or a button to import it on the live site).
+- Added 10+ finds per city (mostly from Instagram; RedNote needs a sign-in) and redrew the last area outline in each city.
